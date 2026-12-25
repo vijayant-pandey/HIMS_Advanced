@@ -8,15 +8,21 @@ from rest_framework.response import Response
 
 from apps.access_control.catalog import P
 
+from ..message_catalog import PATIENT
 from ..models import Notification
-from ..services import retry_now, send_test
+from ..services import retry_now, send_test, shown_recipients
 
 
 class NotificationSerializer(serializers.ModelSerializer):
     channel_label = serializers.CharField(source="get_channel_display", read_only=True)
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     can_send_again = serializers.SerializerMethodField()
-    recipients = serializers.ListField(child=serializers.CharField(), read_only=True)
+    recipients = serializers.SerializerMethodField(
+        help_text="Masked for messages to patients (HIMS-OPD-004)"
+    )
+
+    def get_recipients(self, notification) -> list[str]:
+        return shown_recipients(notification)
 
     def get_can_send_again(self, notification) -> bool:
         return notification.status in (
@@ -80,10 +86,11 @@ class NotificationViewSet(
             queryset = queryset.filter(channel=params["channel"])
         if params.get("search"):
             term = params["search"].strip()
+            # Patients' addresses are not searched: the log does not show them.
             queryset = queryset.filter(
                 Q(subject__icontains=term)
                 | Q(template__icontains=term)
-                | Q(recipients__icontains=term)
+                | (Q(recipients__icontains=term) & ~Q(category=PATIENT))
             )
         return queryset
 

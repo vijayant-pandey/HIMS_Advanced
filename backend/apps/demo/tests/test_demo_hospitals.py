@@ -11,6 +11,8 @@ from apps.access_control.models import AccessDelegation, SupportAccess
 from apps.beds.models import Bed
 from apps.demo import seed as seed_module
 from apps.demo import setup
+from apps.demo.appointment_emails import DOMAIN
+from apps.demo.appointments import add_appointment_examples
 from apps.demo.hospitals import all_hospitals, by_key
 from apps.demo.patients import patients_for
 from apps.demo.seed import SUPPLIER_EMAIL, DemoError, check_safe, seed_hospital
@@ -18,6 +20,7 @@ from apps.equipment.models import Equipment
 from apps.facilities.location_models import Building, Ward
 from apps.facilities.models import Department, Facility
 from apps.identity.models import User
+from apps.notifications.models import Notification
 from apps.patients import search
 from apps.patients.models import EmergencyAccess, Patient, PatientAlias
 from apps.performance.models import PerformanceCheck
@@ -57,8 +60,14 @@ def provisioned(admin_user, make_user, system_roles):
     return admin_user
 
 
-def test_a_small_demo_hospital_gets_records_for_every_screen(provisioned):
-    ctx = seed_hospital(by_key("in-sunrise"), password="Synthetic-Demo-Passw0rd-0004", small=True)
+def test_a_small_demo_hospital_gets_records_for_every_screen(
+    provisioned, django_capture_on_commit_callbacks
+):
+    # The emails to patients are sent once the seed's transaction commits (the outbox).
+    with django_capture_on_commit_callbacks(execute=True):
+        ctx = seed_hospital(
+            by_key("in-sunrise"), password="Synthetic-Demo-Passw0rd-0004", small=True
+        )
     assert Facility.objects.get().name == "Sunrise Dwarka"
     assert Department.objects.count() == 6
     assert Department.objects.filter(head__isnull=False).count() == 6
@@ -120,7 +129,7 @@ def test_a_small_demo_hospital_gets_records_for_every_screen(provisioned):
     assert "opd.dwk@in-sunrise.demo.test" in accounts
     assert ctx.notes
     opd_queries = [r for r in check.results if r["area"] == "Outpatient (OPD)"]
-    assert len(opd_queries) == 11
+    assert len(opd_queries) == 13  # with the reminder job and the emails (HIMS-OPD-004)
     assert {r["key"]: r["detail"] for r in opd_queries if not r["passed"]} == {}
     # Appointments (HIMS-OPD-002): booked by the front desk, one over the slots, one moved, one
     # cancelled, and one to move because its doctor was called away.
@@ -139,6 +148,25 @@ def test_a_small_demo_hospital_gets_records_for_every_screen(provisioned):
     assert today.first().checked_in_by.email.startswith("frontdesk.")
     with pytest.raises(CommandError, match="already has today's OPD queue"):
         call_command("add_demo_opd_queue")
+    # Emails to patients (HIMS-OPD-004): consents (the first patient says no), each booking,
+    # move and cancellation tells the patient, the first day's reminders, the To move email.
+    emails = Notification.objects.filter(related_type="appointment")
+    sent = set(emails.filter(status="sent").values_list("template", flat=True))
+    assert {
+        "scheduling.appointment_booked",
+        "scheduling.appointment_moved",
+        "scheduling.appointment_cancelled",
+        "scheduling.appointment_reminder",
+        "scheduling.appointment_to_move",
+    } <= sent
+    assert emails.filter(status="skipped", skip_reason="The patient said no to email.").exists()
+    assert all(
+        e.category == "patient" and DOMAIN in e.recipients[0]
+        for e in emails.exclude(status="skipped")
+    )
+    assert Appointment.objects.filter(reminded_at__isnull=False).exists()
+    with pytest.raises(CommandError, match="already asked about email"):
+        call_command("add_demo_appointment_emails")
     with pytest.raises(DemoError, match="already"):
         seed_hospital(by_key("in-sunrise"), password=None, small=True)
 
@@ -172,7 +200,7 @@ def test_a_hospital_filled_before_doctor_schedules_gets_them_added(provisioned, 
 
 def test_a_hospital_filled_before_appointments_gets_them_added(provisioned, monkeypatch):
     with monkeypatch.context() as patch:  # as filled before HIMS-OPD-002 (and what follows)
-        patch.setattr(seed_module, "add_appointment_examples", lambda **_: [])
+        patch.setattr(seed_module, "add_email_examples", lambda **_: [])
         patch.setattr(seed_module, "add_queue_examples", lambda **_: [])
         seed_hospital(by_key("in-sunrise"), password=None, small=True)
     assert not Appointment.objects.exists()
@@ -252,3 +280,24 @@ def test_a_hospital_filled_before_the_opd_queue_gets_todays_queue_added(provisio
     assert "OPD queue today" in out.getvalue()
     with pytest.raises(CommandError, match="already has today's OPD queue"):
         call_command("add_demo_opd_queue")
+
+
+def test_a_hospital_filled_before_appointment_emails_gets_them_added(
+    provisioned, django_capture_on_commit_callbacks, monkeypatch
+):
+    with monkeypatch.context() as patch:  # as filled before HIMS-OPD-004: appointments, no emails
+        patch.setattr(
+            seed_module, "add_email_examples", lambda **kw: add_appointment_examples(**kw)
+        )
+        patch.setattr(seed_module, "add_queue_examples", lambda **_: [])
+        seed_hospital(by_key("in-sunrise"), password=None, small=True)
+    assert not Notification.objects.filter(template="scheduling.appointment_reminder").exists()
+    out = StringIO()
+    with django_capture_on_commit_callbacks(execute=True):
+        call_command("add_demo_appointment_emails", stdout=out)
+    assert "emails to patients" in out.getvalue()
+    sent = Notification.objects.filter(related_type="appointment", status="sent")
+    assert sent.filter(template="scheduling.appointment_booked").exists()
+    assert sent.filter(template="scheduling.appointment_reminder").exists()
+    with pytest.raises(CommandError, match="already asked about email"):
+        call_command("add_demo_appointment_emails")

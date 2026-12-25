@@ -138,6 +138,18 @@ FEATURES: tuple[Feature, ...] = (
         scope=FACILITY,
         default=True,
     ),
+    Feature(
+        key="outpatient.patient_emails",
+        name="Appointment emails to patients",
+        description="Patients who agreed to email are told when an OPD appointment is booked, "
+        "moved or cancelled, and reminded the day before (HIMS-OPD-004). The emails give the day, "
+        "time, doctor and branch, never the reason for the visit. When off for a facility, no "
+        "appointment email is sent there (for example until the hospital's email provider is set "
+        "up); walk-ins are never emailed.",
+        category=CLINICAL,
+        scope=FACILITY,
+        default=True,
+    ),
     # --- Planned (spec 20): visible so hospitals can plan, not switchable until built -------------
     _planned(
         "inpatient.admissions",
@@ -228,3 +240,4 @@ class F:
     EQUIPMENT = BY_KEY["equipment.module"].key
     PATIENTS = BY_KEY["patients.registration"].key
     OUTPATIENT = BY_KEY["outpatient.appointments"].key
+    PATIENT_EMAILS = BY_KEY["outpatient.patient_emails"].key

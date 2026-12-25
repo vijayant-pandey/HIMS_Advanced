@@ -195,6 +195,8 @@ class AuditAction:
     APPOINTMENT_LEFT = "appointment.left_unseen"
     APPOINTMENT_NO_SHOW = "appointment.no_show"
     APPOINTMENT_NO_SHOW_UNDONE = "appointment.no_show_undone"
+    # HIMS-OPD-004: the front desk emails a patient on the To move list.
+    APPOINTMENT_PATIENT_TOLD = "appointment.patient_told"
 
 
 def _jsonable(value):

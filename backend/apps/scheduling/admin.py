@@ -6,7 +6,8 @@ applies here too, and each change is in the audit log. Days and hours are never 
 afterwards: end a session and add a new one, or cancel an exception and record it again. An
 appointment is booked, moved (its own page) or cancelled (actions), never edited. On the day,
 patients are checked in, marked seen, left or did not come (actions); the **OPD queue** page calls
-the next patient and checks in walk-ins.
+the next patient and checks in walk-ins. Each appointment shows the emails to its patient
+(HIMS-OPD-004), and the **Appointments to move** page emails a patient whose doctor cannot come.
 """
 
 from datetime import datetime, timedelta
@@ -22,15 +23,26 @@ from django.template.response import TemplateResponse
 from django.urls import path, reverse
 
 from apps.facilities.models import Department
-from apps.organizations.dates import hospital_timezone, hospital_today
+from apps.notifications.services import shown_recipients
+from apps.organizations.dates import hospital_time, hospital_timezone, hospital_today
 from apps.patients import restricted
 from apps.patients.models import Patient
 from apps.staff.models import StaffMember
 from common.admin.options import DepartmentListFilter, HimsModelAdmin, LargeTableAdminMixin
 from common.exceptions import DomainError
 
-from . import booking, opd_queue, selectors, services
+from . import booking, opd_queue, patient_emails, selectors, services
 from .models import Appointment, DoctorSchedule, ScheduleException
+
+
+def _email_text(emails, *, every=False) -> str:
+    """The emails to a patient as one line: the latest, or all of them (HIMS-OPD-004)."""
+    shown = emails if every else emails[-1:]
+    return "; ".join(
+        f"{e['label']}: {e['not_sent'] or e['status_label']}"
+        + (f" ({e['to']}, {hospital_time(e['at']):%d %b %H:%M})" if e["to"] else "")
+        for e in shown
+    )
 
 
 def _saved_as(obj, saved) -> None:
@@ -502,6 +514,7 @@ class AppointmentAdmin(LargeTableAdminMixin, HimsModelAdmin):
         "left_unseen",
         "mark_no_show",
         "undo_no_show",
+        "tell_patient",
     ]
     change_form_template = "admin/scheduling/appointment/change_form.html"
     change_list_template = "admin/scheduling/appointment/change_list.html"
@@ -534,6 +547,8 @@ class AppointmentAdmin(LargeTableAdminMixin, HimsModelAdmin):
         "checked_in_by",
         "called_at",
         "seen_at",
+        "reminded_at",
+        "emails_shown",
         "version",
     )
 
@@ -680,16 +695,45 @@ class AppointmentAdmin(LargeTableAdminMixin, HimsModelAdmin):
         }
         return TemplateResponse(request, "admin/scheduling/appointment/move.html", context)
 
+    def _tell(self, request, appointment) -> None:
+        """Email a patient on the To move list (HIMS-OPD-004), and say what happened."""
+        try:
+            sent = patient_emails.tell_to_move(
+                actor=request.user,
+                appointment_id=appointment.pk,
+                version=appointment.version,
+                request=request,
+            )
+        except DomainError as exc:
+            self.message_user(request, f"{appointment.patient.mrn}: {exc.detail}", messages.ERROR)
+            return
+        outcome = sent.skip_reason or f"{sent.get_status_display()}, to {self.emails_to(sent)}"
+        self.message_user(request, f"{appointment.patient.mrn}: email {outcome}")
+
+    @staticmethod
+    def emails_to(notification) -> str:
+        return ", ".join(shown_recipients(notification)) or "nobody"
+
     def to_move_view(self, request):
         """Booked patients whose doctor is now away or whose session is off, as on the
-        Appointments page's "To move" list."""
+        Appointments page's "To move" list, with the email telling each patient."""
         form = ToMoveForm(request.GET or None)
         rows = None
         if form.is_valid():
+            if request.method == "POST" and request.POST.get("tell"):
+                if not self.has_change_permission(request):
+                    raise PermissionDenied
+                self._tell(
+                    request,
+                    get_object_or_404(
+                        Appointment.objects.select_related("patient"), pk=request.POST["tell"]
+                    ),
+                )
             rows = selectors.to_rebook(form.cleaned_data["department"], details=True)
             if not restricted.may_see_restricted(request.user):
                 for row in rows:
                     row["appointment"].hide_patient = row["appointment"].patient.is_restricted
+        emails = patient_emails.emails_for([row["appointment"].pk for row in rows or []])
         context = {
             **self.admin_site.each_context(request),
             "title": "Appointments to move",
@@ -700,10 +744,18 @@ class AppointmentAdmin(LargeTableAdminMixin, HimsModelAdmin):
                     "patient": self.patient_shown(row["appointment"]),
                     "time": self.time(row["appointment"]),
                     "why": row["why"],
+                    "told": _email_text(
+                        [
+                            e
+                            for e in emails.get(row["appointment"].pk, [])
+                            if e["message"] == patient_emails.TO_MOVE
+                        ]
+                    ),
                 }
                 for row in rows or []
             ],
             "shown": rows is not None,
+            "can_change": self.has_change_permission(request),
             "opts": self.model._meta,
         }
         return TemplateResponse(request, "admin/scheduling/appointment/to_move.html", context)
@@ -776,6 +828,17 @@ class AppointmentAdmin(LargeTableAdminMixin, HimsModelAdmin):
     @admin.action(description="Undo did not come (the same day, before the session ends)")
     def undo_no_show(self, request, queryset):
         self._step(request, queryset, opd_queue.undo_no_show, "booked again")
+
+    @admin.action(description="Email selected patients: the doctor cannot come (To move)")
+    def tell_patient(self, request, queryset):
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        for appointment in queryset.select_related("patient"):
+            self._tell(request, appointment)
+
+    @admin.display(description="Emails to the patient")
+    def emails_shown(self, obj):
+        return _email_text(patient_emails.emails_for([obj.pk]).get(obj.pk, []), every=True)
 
     def _queue_post(self, request, department):
         """Call next (one doctor) or a walk-in; returns the walk-in form (with its errors)."""

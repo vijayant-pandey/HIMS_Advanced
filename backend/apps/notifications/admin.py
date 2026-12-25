@@ -2,6 +2,7 @@ from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
 from django.core.validators import validate_email
+from django.db.models import Q
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.urls import path
@@ -18,7 +19,7 @@ from common.admin.options import (
 )
 from common.exceptions import DomainError
 
-from .message_catalog import BY_KEY
+from .message_catalog import BY_KEY, PATIENT
 from .message_templates import (
     check_wording,
     ensure_templates,
@@ -27,7 +28,7 @@ from .message_templates import (
     to_store,
 )
 from .models import MessageTemplate, Notification
-from .services import retry_now, send_test
+from .services import retry_now, send_test, shown_recipients
 
 
 class TestMessageForm(forms.Form):
@@ -55,7 +56,7 @@ class NotificationAdmin(LargeTableAdminMixin, ReadOnlyModelAdmin):
     change_list_template = "admin/notifications/notification/change_list.html"
 
     list_display = ("created_at", "channel", "template", "to", "subject", "status", "attempts")
-    list_filter = ("channel", "status", ("created_at", admin.DateFieldListFilter))
+    list_filter = ("channel", "status", "category", ("created_at", admin.DateFieldListFilter))
     search_fields = ("subject", "template", "category", "recipients")
     actions = ["send_again"]
     fields = (
@@ -63,7 +64,7 @@ class NotificationAdmin(LargeTableAdminMixin, ReadOnlyModelAdmin):
         "channel",
         "category",
         "template",
-        "recipients",
+        "to",
         "subject",
         "body",
         "status",
@@ -79,7 +80,21 @@ class NotificationAdmin(LargeTableAdminMixin, ReadOnlyModelAdmin):
 
     @admin.display(description="To")
     def to(self, obj):
-        return ", ".join(obj.recipients)
+        # Messages to patients are shown masked, as on the Messages page (HIMS-OPD-004).
+        return ", ".join(shown_recipients(obj))
+
+    def get_search_results(self, request, queryset, search_term):
+        """Patients' addresses are not searched: the log does not show them."""
+        found, may_have_duplicates = super().get_search_results(request, queryset, search_term)
+        if search_term.strip():
+            term = search_term.strip()
+            by_text = (
+                Q(subject__icontains=term)
+                | Q(template__icontains=term)
+                | Q(category__icontains=term)
+            )
+            found = found.filter(by_text | ~Q(category=PATIENT))
+        return found, may_have_duplicates
 
     def has_view_permission(self, request, obj=None):
         return has_permission(request.user, P.NOTIFICATIONS_VIEW)

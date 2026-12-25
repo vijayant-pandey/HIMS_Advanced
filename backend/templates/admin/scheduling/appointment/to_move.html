@@ -11,7 +11,7 @@
 {% block content %}
 <div id="content-main">
   <h1>Appointments to move</h1>
-  <p>Booked appointments still to come whose doctor is now away or on leave, or whose session ended or was taken off. Move each one to another time, or cancel it.</p>
+  <p>Booked appointments still to come whose doctor is now away or on leave, or whose session ended or was taken off. Move each one to another time, or cancel it. <strong>Email the patient</strong> tells a patient who agreed to email that the doctor cannot see them then and that the hospital will contact them (HIMS-OPD-004); for the others it is recorded as not sent, with why: phone them.</p>
   <form method="get">
     {{ form.as_p }}
     <button type="submit" class="button">Show</button>
@@ -19,12 +19,13 @@
   {% if shown %}
   <div class="module">
     <table>
-      <thead><tr><th scope="col">Day</th><th scope="col">Time</th><th scope="col">Patient</th><th scope="col">Doctor</th><th scope="col">Why</th><th scope="col"></th></tr></thead>
+      <thead><tr><th scope="col">Day</th><th scope="col">Time</th><th scope="col">Patient</th><th scope="col">Doctor</th><th scope="col">Why</th><th scope="col">Patient told</th><th scope="col"></th></tr></thead>
       <tbody>
       {% for row in rows %}
-        <tr><td>{{ row.appointment.local_date|date:"D j M Y" }}</td><td>{{ row.time }}</td><td>{{ row.patient }}</td><td>{{ row.appointment.staff }}</td><td>{{ row.why }}</td><td><a href="{% url 'admin:scheduling_appointment_move' row.appointment.pk %}">Move</a></td></tr>
+        <tr><td>{{ row.appointment.local_date|date:"D j M Y" }}</td><td>{{ row.time }}</td><td>{{ row.patient }}</td><td>{{ row.appointment.staff }}</td><td>{{ row.why }}</td><td>{{ row.told|default:"-" }}</td><td><a href="{% url 'admin:scheduling_appointment_move' row.appointment.pk %}">Move</a>{% if can_change %}
+          <form method="post" style="display:inline">{% csrf_token %}<button type="submit" name="tell" value="{{ row.appointment.pk }}" class="button">Email the patient</button></form>{% endif %}</td></tr>
       {% empty %}
-        <tr><td colspan="6">Nothing to move: every booked patient can be seen at their time.</td></tr>
+        <tr><td colspan="7">Nothing to move: every booked patient can be seen at their time.</td></tr>
       {% endfor %}
       </tbody>
     </table>

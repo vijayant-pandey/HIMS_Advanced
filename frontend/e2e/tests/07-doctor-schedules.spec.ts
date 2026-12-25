@@ -61,7 +61,7 @@ test("a doctor gets a weekly OPD session in Cardiology", async ({ browser }) => 
 test("the doctor is away for part of tomorrow; the session keeps its other slots", async ({ browser }) => {
   const admin = await asAdmin(browser);
   await admin.goto("/doctor-schedules");
-  await admin.getByRole("button", { name: "Doctor away" }).click();
+  await admin.getByRole("button", { name: "Doctor away", exact: true }).click();
   const away = admin.getByRole("dialog");
   await away.getByLabel("First day").fill(localDate(new Date(Date.now() + 86_400_000)));
   await away.getByLabel("From (optional)").fill("11:00");

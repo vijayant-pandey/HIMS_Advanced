@@ -65,6 +65,13 @@ SCHEDULE: dict[str, dict] = {
         "every": timedelta(minutes=15),
         "expires": 900,
     },
+    # HIMS-OPD-004: the day-before email reminders, from 10:00 on each facility's clock; queued
+    # for "notification-retries", which sends them.
+    "opd-reminders": {
+        "task": "scheduling.send_reminders",
+        "every": timedelta(minutes=15),
+        "expires": 900,
+    },
 }
 
 # Plain-language names for the Background jobs page and the console.
@@ -79,10 +86,11 @@ LABELS: dict[str, str] = {
     "access-review-reminders": "Access review reminders",
     "retention-purge": "Retention purge",
     "incident-deadline-alerts": "Incident deadline alerts",
-    "notification-retries": "Send failed messages again",
+    "notification-retries": "Send waiting and failed messages",
     "audit-seal-events": "Seal the audit log",
     "audit-integrity-check": "Check the audit log for tampering",
     "opd-no-shows": "Mark booked OPD patients who did not come",
+    "opd-reminders": "Email tomorrow's OPD patients a reminder",
 }
 
 

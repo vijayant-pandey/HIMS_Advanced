@@ -200,6 +200,7 @@ LABELS: dict[str, str] = {
     A.APPOINTMENT_LEFT: "Patient left before being seen",
     A.APPOINTMENT_NO_SHOW: "Appointment marked: the patient did not come",
     A.APPOINTMENT_NO_SHOW_UNDONE: "Did not come undone",
+    A.APPOINTMENT_PATIENT_TOLD: "Patient emailed: the doctor cannot come at the booked time",
 }
 
 

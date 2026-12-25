@@ -40,7 +40,13 @@ once HIMS is hosted.
   and three screens (a department's day, the patients to move, a patient's upcoming appointments),
   plus the console's appointments list. **Since HIMS-OPD-003** it also holds the OPD queue (a
   department's doctors' patients today by token, a doctor's last token today) and the no-show job's
-  query, and the screen **OPD queue (one department today)**.
+  query, and the screen **OPD queue (one department today)**. **Since HIMS-OPD-004** it also holds
+  the reminder job's query (tomorrow's booked appointments not reminded yet) and the emails about a
+  day's appointments. **Since HIMS-DATA-005**, on a small table where the plan with full reads ruled
+  out uses another index, the check asks once more without bitmap scans before it says "failed": two
+  partial indexes can cover the same few rows (all booked appointments ended, weeks after a demo
+  hospital was filled), and the index that also gives the query's order then wins, as it does at
+  volume. A query no index serves still fails.
 - **Admin console:** Performance → **Performance checks**: the same results (read-only) and
   **Run the index check now**.
 - **Server (CMD, from `backend` with the virtual environment on):**

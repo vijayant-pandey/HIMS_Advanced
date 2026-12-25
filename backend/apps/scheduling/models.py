@@ -256,6 +256,9 @@ class Appointment(OrganizationOwnedModel, VersionedModel):
     the doctor's next token number for the day; a walk-in is checked in at once without a slot
     (``source`` walk-in: it takes no slot, so the no-double-booking rule leaves it out). Booked
     patients not checked in when their session ends are marked "did not come" by a job.
+
+    Emails (HIMS-OPD-004): a patient who agreed to email is told when the appointment is booked,
+    moved or cancelled, and reminded the day before (``reminded_at``); walk-ins never are.
     """
 
     class Kind(models.TextChoices):
@@ -370,6 +373,14 @@ class Appointment(OrganizationOwnedModel, VersionedModel):
         null=True, blank=True, help_text="When the patient was called in to the doctor"
     )
     seen_at = models.DateTimeField(null=True, blank=True, help_text="When the doctor was done")
+    # Emails to the patient (HIMS-OPD-004): each is in the message log, linked to the appointment.
+    reminded_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        editable=False,
+        help_text="When the day-before reminder was dealt with (queued, or not sent and why in "
+        "the message log)",
+    )
 
     class Meta:
         db_table = "appointments"
@@ -456,6 +467,13 @@ class Appointment(OrganizationOwnedModel, VersionedModel):
                 fields=["ends_at"],
                 condition=Q(status="booked"),
                 name="appointment_booked_end_idx",
+            ),
+            # The reminder job: a day's booked appointments not reminded yet (HIMS-OPD-004). Only
+            # usable by a query asking for not reminded, so no other list reads it.
+            models.Index(
+                fields=["local_date"],
+                condition=Q(status="booked", reminded_at__isnull=True),
+                name="appointment_to_remind_idx",
             ),
         ]
 

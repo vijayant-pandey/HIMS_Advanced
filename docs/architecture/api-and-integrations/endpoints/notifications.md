@@ -151,7 +151,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Endpoint ID | `notifications_list` |
 | Method and path | `GET /api/v1/notifications/` |
 | Business purpose | List (notifications). |
-| Requirements | [HIMS-NOTIF-001](../../../requirements/notifications-and-compliance.md#hims-notif-001) |
+| Requirements | [HIMS-NOTIF-001](../../../requirements/notifications-and-compliance.md#hims-notif-001), [HIMS-OPD-004](../../../requirements/outpatient.md#hims-opd-004) |
 | Actor / permission required | `notifications.view` (See the emails and SMS HIMS has sent and whether they arrived). System roles holding it: Organization administrator. Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Whole hospital: the grant must cover the whole organization |
 | Request schema | No body; query: `channel`, `page`, `page_size`, `search`, `status` |
@@ -179,7 +179,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Endpoint ID | `notifications_test_create` |
 | Method and path | `POST /api/v1/notifications/test/` |
 | Business purpose | Send a test message (email, or SMS printed on the console) to check that messages go out. |
-| Requirements | [HIMS-NOTIF-001](../../../requirements/notifications-and-compliance.md#hims-notif-001) |
+| Requirements | [HIMS-NOTIF-001](../../../requirements/notifications-and-compliance.md#hims-notif-001), [HIMS-OPD-004](../../../requirements/outpatient.md#hims-opd-004) |
 | Actor / permission required | `notifications.manage` (Send failed emails and SMS again; send a test message). System roles holding it: Organization administrator. Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Whole hospital: the grant must cover the whole organization |
 | Request schema | `TestMessageRequest`: `channel` (required, one of the listed values), `to` (required, ≤ 254 characters) |
@@ -207,7 +207,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Endpoint ID | `notifications_retrieve` |
 | Method and path | `GET /api/v1/notifications/{pk}/` |
 | Business purpose | Open one (notifications). |
-| Requirements | [HIMS-NOTIF-001](../../../requirements/notifications-and-compliance.md#hims-notif-001) |
+| Requirements | [HIMS-NOTIF-001](../../../requirements/notifications-and-compliance.md#hims-notif-001), [HIMS-OPD-004](../../../requirements/outpatient.md#hims-opd-004) |
 | Actor / permission required | `notifications.view` (See the emails and SMS HIMS has sent and whether they arrived). System roles holding it: Organization administrator. Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Whole hospital: the grant must cover the whole organization |
 | Request schema | No body |
@@ -235,7 +235,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Endpoint ID | `notifications_send_again_create` |
 | Method and path | `POST /api/v1/notifications/{pk}/send-again/` |
 | Business purpose | Send a failed message again. |
-| Requirements | [HIMS-NOTIF-001](../../../requirements/notifications-and-compliance.md#hims-notif-001) |
+| Requirements | [HIMS-NOTIF-001](../../../requirements/notifications-and-compliance.md#hims-notif-001), [HIMS-OPD-004](../../../requirements/outpatient.md#hims-opd-004) |
 | Actor / permission required | `notifications.manage` (Send failed emails and SMS again; send a test message). System roles holding it: Organization administrator. Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Whole hospital: the grant must cover the whole organization |
 | Request schema | No body |

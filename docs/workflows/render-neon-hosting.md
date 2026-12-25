@@ -283,3 +283,29 @@ without doctors' sessions ("run add_demo_doctor_schedules first"); run it again 
 that day's queue. The no-show job runs with the other scheduled jobs (`run_scheduled_jobs`, the
 host's timer). On Render, look at **OPD queue** as the front desk (`frontdesk.<branch>@`). How it
 works: [OPD queue](opd-queue.md).
+
+**Update 2026-12-22 (HIMS-OPD-004, appointment emails):** after the merge has deployed and `migrate`
+has run on Neon, the hosted hospital gets the demo patients' email consents and a fresh set of
+emailed appointments with one more command, from the HIMS folder (CMD window 2):
+
+```
+cd backend
+.venv\Scripts\activate.bat
+set HIMS_ENV_FILE=.env.hosted-dev
+set DJANGO_SETTINGS_MODULE=config.settings.production
+python manage.py add_demo_appointment_emails --hosted-development
+set DJANGO_SETTINGS_MODULE=
+set HIMS_ENV_FILE=
+deactivate
+cd ..
+```
+
+It ends with "Added the appointment emails to patients" and a line per branch. The addresses are on
+the reserved `patients.demo.test` domain (never delivered); this environment has no email provider
+yet (HIMS-OPS-011), so the emails are printed in the CMD window (subject and text, scrubbed) and the
+ones sent later by the jobs in Render's log. It refuses a hospital whose demo patients were already
+asked about email (running it twice is harmless) and one without doctors' sessions. The reminder job
+(`opd-reminders`) runs with the other scheduled jobs (cron-job.org calls `run_scheduled_jobs`). On
+Render, look at **Appointments** as the front desk (`frontdesk.<branch>@`, the column **Email to the
+patient**) and **Messages** as the administrator. How it works:
+[appointment emails](appointment-emails.md).

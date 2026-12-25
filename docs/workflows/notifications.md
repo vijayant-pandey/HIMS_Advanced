@@ -68,3 +68,13 @@ every 5 minutes under Celery beat).
 ## Wording and letterhead
 
 The words of every email can be changed in the app ([message wording](message-wording.md), HIMS-NOTIF-003), and emails can carry the hospital's details and logo ([letterhead](letterhead.md), HIMS-ORG-006). In code, new messages go through `send_message` with a key from `message_catalog.py`, not `send_email` with written-out text.
+
+## Messages to patients (HIMS-OPD-004)
+
+The appointment emails to patients ([appointment emails](appointment-emails.md)) are in the log too,
+category **patient**. For them the log shows the address **masked** (a•••@example.com) and, instead
+of the text, a sentence saying which message it was: the text is about the patient's appointment, so it
+is kept (encrypted) only until delivered. Searching does not look at patients' addresses. They are
+**queued** with the booking (the outbox) and sent once it is saved; the reminders the day before are
+sent by the job **Send waiting and failed messages** (every 5 minutes), which also sends any queued
+message still waiting after two minutes.

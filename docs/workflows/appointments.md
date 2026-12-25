@@ -111,6 +111,13 @@ day; search by exact MRN; restricted records show only their MRN to people who m
 
 Every booking, move and cancellation is in the audit log (area **Appointments (OPD)**).
 
+## Emails to the patient (HIMS-OPD-004)
+
+Since HIMS-OPD-004, booking, moving and cancelling email the patient if they agreed to email, the day
+before they get a reminder, and the **To move** list can email a patient that the doctor cannot come.
+The page says each time whether the patient was emailed, or why not. See
+[appointment emails](appointment-emails.md).
+
 ## Demo hospitals
 
 Each branch has, in the cardiologist's first session with free slots in the next two weeks: booked

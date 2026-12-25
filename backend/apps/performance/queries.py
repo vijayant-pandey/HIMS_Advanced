@@ -148,11 +148,13 @@ def pick_samples() -> dict:
     opd_department_id, opd_staff_id, opd_facility_id = first(
         DoctorSchedule.objects.order_by(), "department_id", "staff_id", "facility_id"
     )
-    booked_staff_id, booked_patient_id, booked_department_id = first(
+    booked_staff_id, booked_patient_id, booked_department_id, booked_id, booked_facility_id = first(
         Appointment.objects.filter(status="booked").order_by(),
         "staff_id",
         "patient_id",
         "department_id",
+        "pk",
+        "facility_id",
     )
     return {
         "now": now,
@@ -171,6 +173,8 @@ def pick_samples() -> dict:
         "booked_staff_id": booked_staff_id or uuid.uuid4(),
         "booked_patient_id": booked_patient_id or uuid.uuid4(),
         "booked_department_id": booked_department_id or uuid.uuid4(),
+        "booked_id": booked_id or uuid.uuid4(),
+        "booked_facility_id": booked_facility_id or uuid.uuid4(),
         **_patient_samples(first),
     }
 
@@ -241,10 +245,12 @@ def _messages(samples):
 
 
 def _messages_retry(samples):
+    """Failed messages due again, and queued ones still waiting (HIMS-OPD-004)."""
     from apps.notifications.models import Notification
 
     return Notification.objects.filter(
-        status=Notification.Status.FAILED, next_attempt_at__lte=samples["now"]
+        status__in=(Notification.Status.FAILED, Notification.Status.PENDING),
+        next_attempt_at__lte=samples["now"],
     ).order_by("next_attempt_at")[:50]
 
 
@@ -417,6 +423,33 @@ def _opd_no_shows(samples):
     return Appointment.objects.filter(status="booked", ends_at__lte=samples["now"]).order_by(
         "ends_at"
     )[:500]
+
+
+def _opd_reminders(samples):
+    """The reminder job: one facility's booked appointments tomorrow not reminded yet, booked
+    before today (HIMS-OPD-004; ``patient_emails.remind_day``)."""
+    from apps.scheduling.models import Appointment
+
+    return Appointment.objects.filter(
+        facility_id=samples["booked_facility_id"],
+        local_date=samples["today"] + timedelta(days=1),
+        status="booked",
+        reminded_at__isnull=True,
+        starts_at__gt=samples["now"],
+        created_at__lt=samples["now"] - timedelta(hours=12),
+    ).order_by("starts_at")[:200]
+
+
+def _appointment_emails(samples):
+    """The emails about a day's appointments on the Appointments page (HIMS-OPD-004)."""
+    from apps.notifications.models import Notification
+    from apps.scheduling.patient_emails import LABELS, RELATED
+
+    return Notification.objects.filter(
+        related_type=RELATED,
+        related_id__in=[str(samples["booked_id"])],
+        template__in=list(LABELS),
+    ).order_by("created_at")
 
 
 def _opd_next_token(samples):
@@ -660,7 +693,7 @@ QUERIES: tuple[QueryCheck, ...] = (
     ),
     QueryCheck(
         "messages_retry",
-        "Messages: failed ones due to be sent again (background job)",
+        "Messages: queued and failed ones due to be sent (background job)",
         "notifications",
         ("notification_retry_idx",),
         _messages_retry,
@@ -800,6 +833,21 @@ QUERIES: tuple[QueryCheck, ...] = (
         "appointments",
         ("appointment_one_token", "appointment_staff_day_idx"),
         _opd_next_token,
+    ),
+    QueryCheck(
+        "opd_reminders",
+        "OPD reminder job: tomorrow's booked appointments not reminded yet",
+        "appointments",
+        ("appointment_to_remind_idx",),
+        _opd_reminders,
+    ),
+    QueryCheck(
+        "appointment_emails",
+        "Appointments: the emails about a day's appointments",
+        "notifications",
+        ("notification_related_idx",),
+        _appointment_emails,
+        area=OPD,
     ),
     QueryCheck(
         "appointments_newest",

@@ -13,6 +13,9 @@ The OPD queue (``/appointments/queue/``, HIMS-OPD-003) needs ``appointments.view
 walk-ins, calling the next patient, seen, left and did not come need ``appointments.manage``.
 Checking in and walk-ins pick a patient, so a restricted record needs the right to open it; moving
 the queue does not (it shows nothing more).
+
+Emails to patients (HIMS-OPD-004): each appointment answer lists the emails about it (masked
+address, sent or why not); telling a patient on the To move list needs ``appointments.manage``.
 """
 
 from datetime import timedelta
@@ -40,7 +43,7 @@ from apps.staff.models import StaffMember
 from common.idempotency.decorators import idempotent
 from common.permissions import FACILITY
 
-from .. import availability, booking, opd_queue, selectors, services
+from .. import availability, booking, opd_queue, patient_emails, selectors, services
 from ..models import ACTIVE_STATUSES, ScheduleException
 from .serializers import (
     AddedExceptionSerializer,
@@ -453,6 +456,7 @@ class AppointmentViewSet(viewsets.GenericViewSet):
         "left": P.APPOINTMENTS_MANAGE,
         "no_show": P.APPOINTMENTS_MANAGE,
         "undo_no_show": P.APPOINTMENTS_MANAGE,
+        "tell_patient": P.APPOINTMENTS_MANAGE,
     }
 
     def get_queryset(self):
@@ -467,9 +471,14 @@ class AppointmentViewSet(viewsets.GenericViewSet):
             return context
         return {**context, "restricted": restricted.may_see_restricted(self.request.user)}
 
+    def _with_emails(self, appointments) -> dict:
+        """The serializer context with the emails to these appointments' patients (one query)."""
+        ids = [a.pk for a in appointments]
+        return {**self.get_serializer_context(), "emails": patient_emails.emails_for(ids)}
+
     def _out(self, appointment) -> dict:
         fresh = selectors.appointment_queryset().get(pk=appointment.pk)
-        return AppointmentSerializer(fresh, context=self.get_serializer_context()).data
+        return AppointmentSerializer(fresh, context=self._with_emails([fresh])).data
 
     @extend_schema(
         parameters=[
@@ -604,7 +613,8 @@ class AppointmentViewSet(viewsets.GenericViewSet):
         details = get_permission_scope(request.user, P.SCHEDULES_MANAGE).covers(**where)
         data = selectors.department_day(department, day, details=details)
         data["can_book"] = get_permission_scope(request.user, P.APPOINTMENTS_MANAGE).covers(**where)
-        return Response(DepartmentDaySerializer(data, context=self.get_serializer_context()).data)
+        context = self._with_emails(data["appointments"])
+        return Response(DepartmentDaySerializer(data, context=context).data)
 
     @extend_schema(
         parameters=[OpenApiParameter("department", str, required=True)],
@@ -621,9 +631,25 @@ class AppointmentViewSet(viewsets.GenericViewSet):
         where = {"facility_id": department.facility_id, "department_id": department.pk}
         details = get_permission_scope(request.user, P.SCHEDULES_MANAGE).covers(**where)
         rows = selectors.to_rebook(department, details=details)
-        return Response(
-            ToRebookSerializer(rows, many=True, context=self.get_serializer_context()).data
+        context = self._with_emails([row["appointment"] for row in rows])
+        return Response(ToRebookSerializer(rows, many=True, context=context).data)
+
+    @extend_schema(request=QueueStepSerializer, responses=AppointmentSerializer)
+    @action(detail=True, methods=["post"], url_path="tell-patient")
+    def tell_patient(self, request, pk=None):
+        """For a patient on the To move list: email them that the doctor cannot see them at the
+        booked time and that the hospital will contact them (HIMS-OPD-004). Once; when they did
+        not agree to email, it is recorded as not sent, with why, so the front desk phones."""
+        appointment = self.get_object()
+        serializer = QueueStepSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        patient_emails.tell_to_move(
+            actor=request.user,
+            appointment_id=appointment.pk,
+            request=request,
+            **serializer.validated_data,
         )
+        return Response(self._out(appointment))
 
     # --- The OPD queue (HIMS-OPD-003) -------------------------------------------------------
 

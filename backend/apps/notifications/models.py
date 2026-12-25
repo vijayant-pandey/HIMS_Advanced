@@ -37,7 +37,10 @@ class Notification(models.Model):
     )
     recipients = models.JSONField(default=list, help_text="Email addresses or phone numbers.")
     subject = models.CharField(max_length=255, blank=True)
-    body = models.TextField(help_text="Readable copy with sign-in links and secrets hidden.")
+    body = models.TextField(
+        help_text="Readable copy with sign-in links and secrets hidden (none for messages to "
+        "patients)."
+    )
     body_encrypted = models.TextField(blank=True, help_text="Real text until delivered.")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     attempts = models.PositiveSmallIntegerField(default=0)
@@ -55,6 +58,8 @@ class Notification(models.Model):
         indexes = [
             models.Index(fields=["status", "next_attempt_at"], name="notification_retry_idx"),
             models.Index(fields=["created_at"], name="notification_created_idx"),
+            # The emails about given records, e.g. a day's appointments (HIMS-OPD-004).
+            models.Index(fields=["related_type", "related_id"], name="notification_related_idx"),
         ]
 
     def __str__(self) -> str:

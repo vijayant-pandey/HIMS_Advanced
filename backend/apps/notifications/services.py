@@ -9,6 +9,12 @@ HIMS-NOTIF-001).
   the real text is kept encrypted only until it has been delivered.
 * Channels: email through Django's ``EMAIL_BACKEND`` (console on a developer PC, SMTP such as
   Gmail or Amazon SES in hosted environments) and SMS through ``HIMS_SMS_BACKEND`` (console now).
+* ``queue_message`` is the outbox (HIMS-OPD-004): the message is recorded in the caller's
+  transaction and sent once it commits, so a change that is rolled back sends nothing. If that
+  send never happens (the process stopped), the retry job sends it a few minutes later. A job
+  that queues many messages leaves them all to the retry job.
+* Messages to patients (category ``patient``) keep no readable copy in the log, and their address
+  is shown masked: the log is for checking delivery, not for reading patients' appointments.
 """
 
 import logging
@@ -26,7 +32,7 @@ from common.exceptions import ConflictError
 
 from . import letterhead, message_templates
 from .backends import sms_backend
-from .message_catalog import BY_KEY
+from .message_catalog import BY_KEY, PATIENT
 from .models import Notification
 
 logger = logging.getLogger(__name__)
@@ -40,6 +46,24 @@ _TOKEN = re.compile(r"(#token=)[^\s\"'<>]+")
 _PHONE = re.compile(r"^\+[1-9]\d{7,14}$")
 # Minutes to wait before attempt 2, 3, 4, 5…
 _BACKOFF_MINUTES = (5, 15, 60, 240)
+# A queued message is sent once its change commits; the retry job sends it after this pause if
+# that did not happen.
+QUEUED_GRACE = timedelta(minutes=2)
+
+
+def masked(recipient: str) -> str:
+    """An address or number shown without most of it: a•••@example.com, +91•••3210."""
+    if "@" in recipient:
+        name, domain = recipient.split("@", 1)
+        return f"{name[:1]}•••@{domain}"
+    return f"{recipient[:3]}•••{recipient[-4:]}" if len(recipient) > 7 else "•••"
+
+
+def shown_recipients(notification: Notification) -> list[str]:
+    """The recipients as the log shows them: masked for messages to patients."""
+    if notification.category == PATIENT:
+        return [masked(recipient) for recipient in notification.recipients]
+    return list(notification.recipients)
 
 
 def redact(text: str, secrets: list[str] | tuple[str, ...] = ()) -> str:
@@ -51,20 +75,40 @@ def redact(text: str, secrets: list[str] | tuple[str, ...] = ()) -> str:
 
 
 def _record(
-    *, channel, recipients, subject, body, category, template, related, requested_by, secrets
+    *,
+    channel,
+    recipients,
+    subject,
+    body,
+    category,
+    template,
+    related,
+    requested_by,
+    secrets,
+    status=Status.PENDING,
+    next_attempt_at=None,
 ) -> Notification:
     related_type, related_id = related or ("", "")
+    readable = redact(body, secrets)
+    if category == PATIENT:
+        name = BY_KEY[template].name if template in BY_KEY else "A message"
+        readable = (
+            f"{name}, to the patient. Its text is not kept in this log: it is about the "
+            "patient's appointment. It is sent from an encrypted copy, deleted once delivered."
+        )
     return Notification.objects.create(
         channel=channel,
         category=category,
         template=template,
         recipients=list(recipients),
         subject=redact(subject, secrets)[:255],
-        body=redact(body, secrets),
+        body=readable,
         body_encrypted=crypto.encrypt(body),
         related_type=related_type,
         related_id=str(related_id),
         requested_by_id=getattr(requested_by, "pk", None),
+        status=status,
+        next_attempt_at=next_attempt_at,
     )
 
 
@@ -186,6 +230,54 @@ def send_message(
     )
 
 
+def queue_message(
+    key: str,
+    *,
+    to,
+    values: dict,
+    related=None,
+    requested_by=None,
+    not_sent: str = "",
+    send_now: bool = True,
+) -> Notification:
+    """The outbox: record a catalog message in the caller's transaction; it is sent once that
+    commits (``send_now``), or by the retry job within minutes. ``not_sent`` (why it cannot go,
+    e.g. the patient did not agree to email) records it as not sent, so the reason stays on
+    record. Nothing is sent if the transaction is rolled back."""
+    subject, body = message_templates.render(key, values)
+    recipients = [address for address in dict.fromkeys(to) if address]
+    notification = _record(
+        channel=Channel.EMAIL,
+        recipients=recipients,
+        subject=subject,
+        body=body,
+        category=BY_KEY[key].category,
+        template=key,
+        related=related,
+        requested_by=requested_by,
+        secrets=(),
+        next_attempt_at=timezone.now() + (QUEUED_GRACE if send_now else timedelta()),
+    )
+    if not_sent or not recipients:
+        notification.next_attempt_at = None
+        return _skip(notification, not_sent or "Nobody to send it to.")
+    if send_now:
+        transaction.on_commit(lambda: _send_queued(notification.pk))
+    return notification
+
+
+def _send_queued(notification_id) -> None:
+    """Send a queued message, unless the retry job (or another worker) already took it."""
+    with transaction.atomic():
+        notification = (
+            Notification.objects.select_for_update(skip_locked=True)
+            .filter(pk=notification_id, status=Status.PENDING)
+            .first()
+        )
+        if notification is not None:
+            _deliver(notification)
+
+
 def send_sms(
     *,
     to,
@@ -216,14 +308,15 @@ def send_sms(
 
 
 def retry_due(now=None) -> int:
-    """Retry failed messages whose pause has passed. Safe to run from several workers."""
+    """Send failed messages whose pause has passed, and queued ones still waiting (the outbox,
+    ``queue_message``). Safe to run from several workers."""
     now = now or timezone.now()
     retried = 0
     while True:
         with transaction.atomic():
             batch = list(
                 Notification.objects.select_for_update(skip_locked=True)
-                .filter(status=Status.FAILED, next_attempt_at__lte=now)
+                .filter(status__in=(Status.FAILED, Status.PENDING), next_attempt_at__lte=now)
                 .order_by("next_attempt_at")[:50]
             )
             for notification in batch:

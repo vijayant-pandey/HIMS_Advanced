@@ -878,6 +878,38 @@ paths:
               schema:
                 $ref: '#/components/schemas/Appointment'
           description: ''
+  /api/v1/appointments/{id}/tell-patient/:
+    post:
+      operationId: appointments_tell_patient_create
+      description: |-
+        For a patient on the To move list: email them that the doctor cannot see them at the
+        booked time and that the hospital will contact them (HIMS-OPD-004). Once; when they did
+        not agree to email, it is recorded as not sent, with why, so the front desk phones.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this appointment.
+        required: true
+      tags:
+      - appointments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueueStepRequest'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appointment'
+          description: ''
   /api/v1/appointments/{id}/undo-no-show/:
     post:
       operationId: appointments_undo_no_show_create
@@ -8603,6 +8635,8 @@ components:
       description: |-
         An appointment. A restricted record's name and reason are shown only to people who may
         open restricted records (HIMS-PAT-006); its MRN is shown, as an exact MRN search does.
+        ``emails`` (HIMS-OPD-004) is filled on the Appointments page, the To move list and the answer
+        to one appointment; elsewhere it is empty.
       properties:
         id:
           type: string
@@ -8740,6 +8774,18 @@ components:
           readOnly: true
           nullable: true
           description: When the doctor was done
+        reminded_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: When the day-before reminder was dealt with (queued, or not
+            sent and why in the message log)
+        emails:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppointmentEmail'
+          readOnly: true
         version:
           type: integer
           readOnly: true
@@ -8754,6 +8800,7 @@ components:
       - created_at
       - department_id
       - department_name
+      - emails
       - ends_at
       - facility_id
       - id
@@ -8766,6 +8813,7 @@ components:
       - patient_name
       - patient_restricted
       - reason
+      - reminded_at
       - rescheduled_from_id
       - rescheduled_to_id
       - seen_at
@@ -8803,6 +8851,40 @@ components:
         * `doctor_unavailable` - The doctor is not available
         * `rescheduled` - Moved to another time
         * `left_unseen` - Left before being seen
+    AppointmentEmail:
+      type: object
+      description: One email to the patient about the appointment (HIMS-OPD-004),
+        from the message log.
+      properties:
+        message:
+          type: string
+          description: e.g. scheduling.appointment_reminder
+        label:
+          type: string
+          description: e.g. Reminder
+        status:
+          type: string
+          description: pending, sent, failed, gave_up or skipped
+        status_label:
+          type: string
+        to:
+          type: string
+          description: The address, masked
+        not_sent:
+          type: string
+          description: Why it was not sent (empty when it was)
+        at:
+          type: string
+          format: date-time
+          description: When it was sent, or recorded
+      required:
+      - at
+      - label
+      - message
+      - not_sent
+      - status
+      - status_label
+      - to
     AppointmentKindEnum:
       enum:
       - new
@@ -13705,13 +13787,15 @@ components:
           items:
             type: string
           readOnly: true
+          description: Masked for messages to patients (HIMS-OPD-004)
         subject:
           type: string
           readOnly: true
         body:
           type: string
           readOnly: true
-          description: Readable copy with sign-in links and secrets hidden.
+          description: Readable copy with sign-in links and secrets hidden (none for
+            messages to patients).
         status:
           allOf:
           - $ref: '#/components/schemas/NotificationStatusEnum'

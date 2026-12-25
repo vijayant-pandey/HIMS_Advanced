@@ -67,3 +67,11 @@ link: the audit log shows who did.
 
 Add it to `apps/notifications/message_catalog.py` and send it with `send_message(key, to=…, values=…)`.
 It then appears on both screens by itself. Never put patient details in `values`.
+
+## Messages to patients (HIMS-OPD-004)
+
+The five appointment messages (Appointment booked, moved, cancelled, reminder, needs a new time)
+go to patients. Their **subject may use only** `{{hospital}}`: a subject is seen in inbox lists and
+on a phone's locked screen, so the doctor, the day or the patient's name go in the message, never the
+subject (saving it otherwise is refused: "… cannot go in the subject"). Their placeholders never
+include the reason for the visit or the department. `{{when}}` must stay.
