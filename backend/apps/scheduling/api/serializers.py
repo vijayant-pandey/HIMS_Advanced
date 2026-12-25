@@ -279,9 +279,23 @@ class DoctorDaySerializer(serializers.Serializer):
     sessions = SessionSerializer(many=True)
 
 
+class AppointmentEmailSerializer(serializers.Serializer):
+    """One email to the patient about the appointment (HIMS-OPD-004), from the message log."""
+
+    message = serializers.CharField(help_text="e.g. scheduling.appointment_reminder")
+    label = serializers.CharField(help_text="e.g. Reminder")
+    status = serializers.CharField(help_text="pending, sent, failed, gave_up or skipped")
+    status_label = serializers.CharField()
+    to = serializers.CharField(help_text="The address, masked")
+    not_sent = serializers.CharField(help_text="Why it was not sent (empty when it was)")
+    at = serializers.DateTimeField(help_text="When it was sent, or recorded")
+
+
 class AppointmentSerializer(serializers.ModelSerializer):
     """An appointment. A restricted record's name and reason are shown only to people who may
-    open restricted records (HIMS-PAT-006); its MRN is shown, as an exact MRN search does."""
+    open restricted records (HIMS-PAT-006); its MRN is shown, as an exact MRN search does.
+    ``emails`` (HIMS-OPD-004) is filled on the Appointments page, the To move list and the answer
+    to one appointment; elsewhere it is empty."""
 
     patient_id = serializers.UUIDField(read_only=True)
     patient_name = serializers.SerializerMethodField()
@@ -303,6 +317,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
     booked_by_name = serializers.CharField(
         source="booked_by.display_name", read_only=True, default=None, allow_null=True
     )
+    emails = serializers.SerializerMethodField()
 
     class Meta:
         model = Appointment
@@ -341,6 +356,8 @@ class AppointmentSerializer(serializers.ModelSerializer):
             "checked_in_at",
             "called_at",
             "seen_at",
+            "reminded_at",
+            "emails",
             "version",
         ]
         read_only_fields = fields
@@ -365,6 +382,11 @@ class AppointmentSerializer(serializers.ModelSerializer):
     def get_rescheduled_to_id(self, appointment):
         moved = getattr(appointment, "rescheduled_to", None)
         return moved.pk if moved else None
+
+    @extend_schema_field(AppointmentEmailSerializer(many=True))
+    def get_emails(self, appointment):
+        emails = self.context.get("emails", {}).get(appointment.pk, [])
+        return AppointmentEmailSerializer(emails, many=True).data
 
 
 class AddedExceptionSerializer(serializers.Serializer):

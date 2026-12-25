@@ -260,3 +260,29 @@ the demo hospitals' index check for the To move list; it is on the end instead
 
 Final run: **51 of 51 queries** use their index in time and **50 of 50 screens** are within target.
 
+## Appointment emails (HIMS-OPD-004)
+
+The appointment emails part of Artifact A for slice 2B ([review](scheduling.md#part-4-appointment-emails-hims-opd-004);
+HIMS-DATA-004). Run on 2026-12-22 at scale 1 on the same developer PC. The synthetic appointments up
+to today were reminded the day before (`reminded_at`); from tomorrow on they are not yet, so the
+reminder job has a day's work to find among four weeks of booked ones. One message in three is now
+an appointment email to a patient (category `patient`, linked to its appointment), so the message log
+and the outbox query are measured with them. The index check's second try without bitmap scans
+(HIMS-DATA-005) changed no result here: at volume every query already used its own index.
+
+| Query | Time | Index |
+|---|---|---|
+| OPD reminder job: tomorrow's booked appointments not reminded yet | 48.2 ms | `appointment_to_remind_idx` |
+| Appointments: the emails about a day's appointments | 0.3 ms | `notification_related_idx` |
+| Messages: queued and failed ones due to be sent (the message job, now also queued messages) | 54.4 ms | `notification_retry_idx` |
+
+| Screen | p95 | Target | Database queries |
+|---|---|---|---|
+| Appointments (one department's day), with each appointment's emails | 129 ms | 300 ms | 19 (one more: the emails) |
+| Appointments to move (one department), with the emails | 363 ms | 500 ms | 18 (one more) |
+| Messages (emails and SMS) | 95 ms | 500 ms | 6 |
+| Console: messages | 270 ms | 500 ms | 7 |
+
+The reminder job reads at most 200 a batch, every 15 minutes, so 48 ms a batch is well inside its
+100 ms budget; the emails add one query to the day and To move screens, whatever their size. Final
+run: **53 of 53 queries** use their index in time and **50 of 50 screens** are within target.

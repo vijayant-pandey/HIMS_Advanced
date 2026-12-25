@@ -682,6 +682,25 @@ their "actors" are every caller and their evidence is the shared tests in `backe
 | Test evidence | `apps/patients/tests/test_data_invariants.py`; `apps/performance/tests/test_performance.py`; `apps/patients/tests/test_restricted_records.py` (console page); `apps/demo/tests/test_demo_hospitals.py`; `PerformancePage.test.tsx`; browser test `05-admin-console.spec.ts`; [volume check](../architecture/data-architecture/volume-check.md) |
 | Release risk | Low: indexes and look-ups only; the patient search results are the same |
 
+### HIMS-DATA-005
+
+| Field | Record |
+|---|---|
+| ID and title | HIMS-DATA-005 Index check and two partial indexes over the same rows (Phase 2 → Spec §28.6 → Slice 2B, with HIMS-OPD-004) |
+| Business/clinical reason | The index check (`check_query_plans`, the Performance screen) must say "failed" only when a query really lacks its index. Weeks after a demo hospital was filled (Neon, the PC demo hospitals, 2026-12-22), every booked appointment had ended, so the "booked only" indexes on the department and on the end time covered the same rows at the same cost, PostgreSQL read the department one, and the check reported the no-show job's query failed although the job worked (21 patients marked on Neon). A false alarm teaches people to ignore the check. Owner: PO |
+| Actors | Whoever runs the index check: the after-merge steps, the Performance screen (`platform.performance.manage`), the demo hospitals' seed, the volume check |
+| Preconditions | None |
+| Main success path | On a small table, with full reads ruled out, the plan uses another index → the plan is asked once more with bitmap scans also ruled out → an index that also gives the query's order (the job's own) wins → the query passes, saying the index is chosen once full reads are ruled out |
+| Alternate/failure paths | A query that no index serves, even with bitmap scans ruled out, still fails and names the index used; a query already served is not asked twice |
+| Data effects | None (the check reads plans only) |
+| Security classification | Internal |
+| Audit requirement | `performance.check_run`, as before |
+| Idempotency/concurrency | Read-only, as before |
+| Integration dependencies | None |
+| Acceptance criteria | The no-show job's query passes on Neon and the demo hospitals weeks after they were filled; a query without its index still fails; at volume the results are the same (51 → 53 queries with HIMS-OPD-004's two) |
+| Test evidence | `apps/performance/tests/test_plan_ties.py` (3); `apps/performance/tests/test_performance.py`; `apps/demo/tests/test_demo_hospitals.py` (the seed's index check); [volume check](../architecture/data-architecture/volume-check.md) |
+| Release risk | Low: only the second try of a failing small-table check changes; every other result is the same |
+
 ### HIMS-QA-001
 
 | Field | Record |

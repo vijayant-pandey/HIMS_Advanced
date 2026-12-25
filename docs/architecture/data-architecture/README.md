@@ -208,6 +208,9 @@ always indexed.
 | OPD queue: one department's doctors' patients today, by token; a doctor's last token today (HIMS-OPD-003) | `appointment_staff_day_idx` (staff, local date); the token is also covered by `appointment_one_token` (staff, local date, token; checked-in only) |
 | OPD no-show job: booked appointments whose slot has ended (every 15 minutes, HIMS-OPD-003) | `appointment_booked_end_idx` (end; booked only, so it stays small: the job turns the ended ones into "did not come"). On the end, not the start: a start index was read by the To move list instead of `appointment_booked_dept_idx` (found by the demo hospitals' index check) |
 | Appointments: every appointment, newest first (the console list) | `appointment_start_idx` (start, newest first; the volume check measured 2.4 s for the list without it) |
+| OPD reminder job: one facility's booked appointments tomorrow not reminded yet (every 15 minutes from 10:00, HIMS-OPD-004) | `appointment_to_remind_idx` (local date; booked and not reminded only, so it holds about a day's bookings ahead and no other list can read it) |
+| Appointments: the emails about a day's appointments (the Appointments page, the To move list, one appointment; HIMS-OPD-004) | `notification_related_idx` (what the message is about: type and id) |
+| Queued messages still waiting, and failed ones due again (the outbox, HIMS-OPD-004) | `notification_retry_idx` (status, next attempt): the same job now also sends queued messages |
 
 Patient search, encounter, medication, lab and claim indexes (spec 28.6) are designed with
 their domains. **Patient search and the patient screens: done and measured at hospital size

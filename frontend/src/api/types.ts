@@ -272,6 +272,8 @@ export type DoctorDay = Schemas["DoctorDay"];
 export type MyOpdWeek = Schemas["MyOpdWeek"];
 // Appointments (HIMS-OPD-002).
 export type Appointment = Schemas["Appointment"];
+/** One email to the patient about an appointment (HIMS-OPD-004). */
+export type AppointmentEmail = Schemas["AppointmentEmail"];
 export type AppointmentKind = Schemas["AppointmentKindEnum"];
 export type AppointmentSource = Schemas["AppointmentSourceEnum"];
 export type AppointmentCancelChoice = Schemas["AppointmentCancelChoiceEnum"];

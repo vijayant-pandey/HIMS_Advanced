@@ -44,7 +44,11 @@ VIEW_REQUIREMENTS: dict[str, tuple[str, ...]] = {
     # Outpatient department (Phase 2, slice 2B)
     "apps.scheduling.api.views.DoctorScheduleViewSet": ("HIMS-OPD-001", "HIMS-OPD-002"),
     "apps.scheduling.api.views.ScheduleExceptionViewSet": ("HIMS-OPD-001", "HIMS-OPD-002"),
-    "apps.scheduling.api.views.AppointmentViewSet": ("HIMS-OPD-002", "HIMS-OPD-003"),
+    "apps.scheduling.api.views.AppointmentViewSet": (
+        "HIMS-OPD-002",
+        "HIMS-OPD-003",
+        "HIMS-OPD-004",
+    ),
     "apps.scheduling.api.views.DoctorAvailabilityView": ("HIMS-OPD-001",),
     "apps.scheduling.api.views.MyOpdSessionsView": ("HIMS-OPD-001",),
     # Numbering and features
@@ -124,7 +128,7 @@ VIEW_REQUIREMENTS: dict[str, tuple[str, ...]] = {
     _AU + "views.AuditEventViewSet": ("HIMS-AUD-001", "HIMS-AUD-003"),
     _AU + "integrity.AuditIntegrityCheckViewSet": ("HIMS-SEC-010",),
     # Messages
-    "apps.notifications.api.views.NotificationViewSet": ("HIMS-NOTIF-001",),
+    "apps.notifications.api.views.NotificationViewSet": ("HIMS-NOTIF-001", "HIMS-OPD-004"),
     "apps.notifications.api.template_views.MessageTemplateViewSet": ("HIMS-NOTIF-003",),
     # Compliance and security
     _C + "views.ComplianceRequirementViewSet": ("HIMS-COMP-001", "HIMS-COMP-002", "HIMS-COMP-003"),

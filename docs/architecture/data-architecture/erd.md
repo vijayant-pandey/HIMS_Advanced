@@ -1468,6 +1468,7 @@ erDiagram
         uuid checked_in_by_id FK
         timestamptz called_at
         timestamptz seen_at
+        timestamptz reminded_at
     }
     departments
     facilities

@@ -6,5 +6,8 @@ pytest==9.1.1
 pytest-django==4.14.0
 ruff==0.17.2
 pip-audit==2.10.1
+# pip-audit's cache needs it; 4.2.4 had CVE-2026-144381 and CVE-2026-144388 (fixed in 4.3.0).
+# 4.3.3 (2026-12-04) is the newest release over two weeks old (HIMS-OPD-004 PR).
+filelock==4.3.3
 # Regenerates the hash-locked files (docs/workflows/dependencies.md).
 uv==0.13.4

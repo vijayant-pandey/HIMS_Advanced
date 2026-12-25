@@ -1,7 +1,7 @@
 # Runtime dependencies we choose directly. Pinned exactly; upgrade through reviewed PRs
 # (spec 32.5). After changing this file, regenerate the hash-locked base.txt and dev.txt
 # (see docs/workflows/dependencies.md, HIMS-PLAT-012). Never edit base.txt by hand.
-Django==5.2.18
+Django==5.2.20
 djangorestframework==3.18.2
 drf-spectacular==0.30.0
 psycopg[binary]==3.3.6

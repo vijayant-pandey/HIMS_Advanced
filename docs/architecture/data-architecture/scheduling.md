@@ -347,3 +347,111 @@ None outside HIMS. The job runs from `config/schedule.py` (Celery beat or `run_s
 Visits exist (HIMS-CLIN-001: check-in creates the visit and its number; the doctor starts and
 finishes it), the OPD daily list per facility is built (HIMS-RPT-002), or a waiting-room display is
 approved (HIMS-OPD-008).
+
+# Part 4: Appointment emails (HIMS-OPD-004)
+
+Phase 2 → Spec §4.6, §4.23 → Slice 2B. Design: [P0 part 01 §4](../../p0/phase-2-patients/01-functional-requirements.md)
+("Reminders", D9 email consent) and §9, [part 03](../../p0/phase-2-patients/03-state-machines.md)
+("through the outbox, sent once, retried on failure"), part 06 (privacy, failure); decision:
+[ADR-041](../../decisions/ADR-041-appointment-emails-outbox-and-reminders.md); how-to:
+[appointment emails](../../workflows/appointment-emails.md). The **Artifact A review** (spec 28.8) of what
+the emails add to `appointments` and `notifications`, done with the ticket (HIMS-DATA-004). No new table:
+an email is a row of the message log (HIMS-NOTIF-001), linked to its appointment.
+
+## E1. What the tables gain
+
+| Column / index | Meaning | Database rule |
+|---|---|---|
+| `appointments.reminded_at` | When the day-before reminder was dealt with: queued, or recorded as not sent (no consent, no address) | None needed: set once by the job under a row lock; empty until then |
+| `appointment_to_remind_idx` | A day's booked appointments not reminded yet | Partial: booked and not reminded only (about a day's bookings ahead); usable only by a query asking for "not reminded", so no other list can read it (the lesson of HIMS-OPD-003's no-show index) |
+| `notification_related_idx` | The messages about given records (type, id): a day's appointments' emails | On the message log; built `CONCURRENTLY` |
+| `notifications` rows of category `patient` | The five appointment messages | Readable copy replaced by a sentence (no name, day or doctor); the real text encrypted until delivered, then deleted (as every message); the address shown masked |
+
+## E2. Ownership
+
+`apps/scheduling/patient_emails.py` decides who is emailed (latest email consent given and an active
+email address; the facility's feature on; never a walk-in) and what is said; the booking services
+call it in their own transaction; the job, the API, the console and the demo use the same functions.
+`apps/notifications/services.py` owns delivery (`queue_message`: the outbox).
+
+## E3. Classification and access
+
+Clinical, as the appointments: an email says which doctor a person sees. The email holds the
+patient's first name, the day, time, doctor and branch only: never the reason, the department (it
+names the specialty) or a diagnosis, and the subject only the hospital (P0 part 06). On the
+Appointments page the emails are shown with `appointments.view` (status and masked address only). The
+message log (`notifications.view`, administrators) shows patients' addresses masked, no text, and does
+not search them. The patient's address is Restricted (patient contacts, HIMS-PAT-001).
+
+## E4. Queries and indexes (checked at volume)
+
+| Query | Index | Volume check |
+|---|---|---|
+| One facility's booked appointments tomorrow not reminded yet, booked before today (the reminder job, every 15 minutes from 10:00) | `appointment_to_remind_idx` (local date; booked and not reminded) | `opd_reminders` |
+| The emails about a day's appointments (Appointments page, To move list, one appointment) | `notification_related_idx` (type, id) | `appointment_emails` |
+| Queued messages still waiting and failed ones due again (the message job, every 5 minutes) | `notification_retry_idx` (status, next attempt) | `messages_retry` |
+| The patients' email consents and addresses for a batch | `patient_consents_idx` (patient, kind, newest first); the contacts' patient index | (as `patient_consents`) |
+
+The Appointments day and To move screens make one more query (the emails), whatever the number of
+appointments.
+
+## E5. Lifecycle
+
+An email: recorded (waiting) → sent, or failed → retried (5, 15, 60, 240 minutes) → sent or "no more
+retries" (sent again from the message log); or recorded as not sent, with why. The appointment's
+`reminded_at` is set once. Nothing is deleted; the delivered text is not kept.
+
+## E6. Transactions and concurrency
+
+- The outbox: each confirmation is recorded in the booking's (moving's, cancelling's) transaction and
+  sent after it commits, so a refused or rolled-back change sends nothing; if the send after the commit
+  never happens, the message job sends it two minutes later. The send and the job lock the row
+  (`SKIP LOCKED`), so a message is never sent twice.
+- The reminder job takes 200 appointments at a time, locks them (skipping locked ones), queues each
+  reminder and sets `reminded_at` in the same transaction; a second run finds none. Appointments whose
+  doctor cannot come are left unmarked (they are on To move) and skipped for the rest of the run.
+- The To move email locks the appointment and refuses a second one while the first is waiting, sent
+  or retrying.
+
+## E7. History
+
+The message log keeps every email with its status, attempts, error (secrets hidden) and why not sent;
+`appointment.patient_told` audits the To move email; booking, moving and cancelling are audited as
+before.
+
+## E8. Migrations
+
+| Migration | What | Notes |
+|---|---|---|
+| `scheduling.0004_appointment_emails` | `reminded_at` (empty) and `appointment_to_remind_idx` | Nullable column (no rewrite); index `CONCURRENTLY` (non-atomic migration). Rollback: `migrate scheduling 0003` |
+| `notifications.0004_notification_related_idx` | `notification_related_idx`; help text of `body` | `CONCURRENTLY`. Rollback: `migrate notifications 0003` |
+
+## E9. Invariant tests
+
+No new database rule (the column is set by one job under a lock, and a check could not say more than
+"empty or a time"). The rules are tested in `test_patient_emails.py`: once per appointment, never for a
+walk-in, nothing for a refused booking, consent read from the latest decision.
+
+## E10. Data flows
+
+Out of HIMS: the email, through the hospital's email provider (HIMS-OPS-011), to the patient's own
+address. No other recipient; nothing to a third party.
+
+## E11. Review findings (2026-12-22)
+
+| # | Finding | Done |
+|---|---|---|
+| 1 | Sending inside the booking would email a patient about a booking that is then rolled back | The outbox: recorded with the change, sent after the commit |
+| 2 | The message log kept a readable copy of every message, which for a patient's appointment is clinical data in an administrator's screen | Patients' messages keep a sentence instead; addresses masked and not searched |
+| 3 | A hospital could put the doctor or the department in a patient message's subject, seen on locked phones | The wording check refuses any placeholder but the hospital in those subjects |
+| 4 | A reminder for an appointment the doctor can no longer keep would tell the patient to come | Skipped: the patient is on To move, where the front desk emails them |
+| 5 | A patient booked today for tomorrow would get the confirmation and then the reminder within hours | No reminder when booked that day |
+| 6 | The reminder job's index must not be read by other lists of booked appointments (HIMS-OPD-003's lesson) | Partial on "not reminded": only a query asking for it can use it |
+| 7 | The index check failed the no-show job's query on small tables weeks after filling (HIMS-DATA-005) | Asked again without bitmap scans when another index is chosen; a query no index serves still fails |
+| 8 | Volume check at one million appointments: the reminder job 48.2 ms (`appointment_to_remind_idx`), a day's emails 0.3 ms (`notification_related_idx`), the message job 54.4 ms; the Appointments day p95 129 ms and To move 363 ms with the emails ([results](volume-check.md#appointment-emails-hims-opd-004)) | Nothing to fix; 53 of 53 queries and 50 of 50 screens in time |
+
+## E12. Re-review when
+
+SMS or WhatsApp reminders are added (HIMS-NOTIF-002), patients opt out per kind of message
+(HIMS-NOTIF-004), patients who did not come are offered a new booking (HIMS-OPD-009), or a hospital
+sends reminders at another hour (a setting).

@@ -98,6 +98,7 @@ quickly. Real hospitals always require it.
 | Doctor schedules (2026-11-15, HIMS-OPD-001) | Per branch, in each outpatient department (General Medicine, Cardiology, Orthopaedics, Paediatrics, Obstetrics, General Surgery): the consultant's sessions Mon, Wed, Fri 09:00–13:00 (10-minute slots, 2 extra bookings) and the junior doctor's Tue, Thu 14:00–17:00 (15-minute slots); the cardiologist away 11:00–13:00 next Wednesday, the general physician away three days at a conference, the paediatrician's extra Saturday session (vaccination drive), a holiday (the first branch closed for a day, the others close Orthopaedics for a training day); junior doctors with leave approved on the Leave page show those sessions off |
 | Appointments (2026-11-15, HIMS-OPD-002) | Per branch, booked by its front desk: in the cardiologist's first session with free slots in the next two weeks, up to four patients (new and follow-up, short reasons), one more over the slots, one moved to a later slot (linked to the old one), one cancelled at the patient's request; an obstetrics patient whose doctor is then called away for that day, so the Appointments page shows them under To move. Restricted and unknown patients are never booked by the demo |
 | OPD queue (2026-11-15, HIMS-OPD-003) | Per branch, today (the day the demo is built): a doctor's session today (an extra session "Demo OPD queue", 08:00–20:00, when no doctor works that day); four patients booked into its first slots, three checked in out of slot order (tokens 1–3) by the front desk and a walk-in (token 4); token 1 seen, token 2 with the doctor, tokens 3 and 4 waiting; the fourth booked patient still to come, or marked did not come when the rebuild runs after their time; the no-show job run once |
+| Appointment emails (2026-12-22, HIMS-OPD-004) | Per branch: the patients the appointment examples book get an invented email address on `patients.demo.test` (a reserved domain: nothing is delivered) and agree to email at the front desk, except the first one, who says no; every booking, move and cancellation then emails the patient (or records why not: "said no to email"); the reminders of the branch's first booked day are sent at once (as the job sends them the day before from 10:00); the obstetrics patient on To move is told the doctor cannot come. While the demo is built, the emails are kept in memory (not printed); they show as sent under **Messages** |
 | Audit log | Everything above, recorded as it was made |
 
 ## Patients and later phases
@@ -187,3 +188,15 @@ demo hospitals again with `--reset`.** A hospital filled earlier (such as the ho
 hospital) gets today's queue with `python manage.py add_demo_opd_queue` (on Render + Neon:
 `--hosted-development`; [Render + Neon section 8](../workflows/render-neon-hosting.md)); it may be
 run once a day for that day's queue. How it works: [OPD queue](../workflows/opd-queue.md).
+
+**Update 2026-12-22 (HIMS-OPD-004, appointment emails):** each branch has the emails in the table above.
+Look at **Appointments** as `frontdesk.<branch>@` on the cardiology day the rebuild prints: the column
+**Email to the patient** ("Confirmation: sent", "New time: sent", "Cancellation: sent", "Reminder:
+sent", and "Reminder: not sent (The patient said no to email.)" for the first patient); the To move
+list shows **Patient told** for the obstetrics patient. As `admin@` see **Messages** (addresses masked,
+no text) and **Message wording** (the five appointment messages). **After this merge, build the demo
+hospitals again with `--reset`.** A hospital filled earlier (such as the hosted Development hospital)
+gets the consents and a fresh set of emailed appointments with
+`python manage.py add_demo_appointment_emails` (on Render + Neon: `--hosted-development`;
+[Render + Neon section 8](../workflows/render-neon-hosting.md)). How it works:
+[appointment emails](../workflows/appointment-emails.md).

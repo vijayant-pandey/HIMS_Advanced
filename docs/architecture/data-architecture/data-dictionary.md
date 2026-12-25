@@ -1564,7 +1564,7 @@ A patient booked into a slot of a doctor's OPD session (HIMS-OPD-002; P0 part 02
 - **Model:** `scheduling.Appointment`
 - **Lifecycle:** Never deleted; booked -> cancelled (with who, when and why), or on the day checked in with a token -> with the doctor -> seen (completed), or left before being seen, or did not come (marked by a job when the session ends; undone the same day). A walk-in starts checked in. A moved appointment is cancelled as moved and links to the new one. Kept with the patient's record (retention decision pending with the clinical records, 🔒 LEGAL) (HIMS-OPD-002, HIMS-OPD-003).
 - **Rules:** `appointment_ends_after_start`: Check: ends_at > starts_at; `appointment_one_session`: Check: ((extra_session is empty AND schedule is set) OR (extra_session is set AND schedule is empty)); `appointment_cancelled`: Check: ((cancelled_at is set AND status = 'cancelled' AND NOT cancel_reason = '') OR (cancel_reason = '' AND cancelled_at is empty AND NOT status = 'cancelled')); `appointment_not_moved_to_itself`: Check: (rescheduled_from is empty OR NOT rescheduled_from = id); `appointment_no_double_booking`: No overlap: This slot was just taken. (only rows where (is_extra = False AND status in ['booked', 'checked_in', 'in_consultation'] AND NOT source = 'walk_in')); `appointment_one_token`: Unique: staff, local_date, token_number where token_number is set; `appointment_checked_in`: Check: ((checked_in_at is empty AND token_number is empty AND status in ['booked', 'no_show', 'cancelled']) OR (checked_in_at is set AND token_number is set AND status in ['checked_in', 'in_consultation', 'completed', 'cancelled'])); `appointment_called_and_seen`: Check: ((called_at is set OR NOT status in ['in_consultation', 'completed']) AND (seen_at is set OR NOT status = 'completed')); `appointment_walk_in`: Check: (NOT source = 'walk_in' OR (is_extra = False AND token_number is set))
-- **Extra indexes:** `appointment_staff_day_idx`: staff, local_date; `appointment_patient_idx`: patient, starts_at; `appointment_start_idx`: -starts_at; `appointment_booked_dept_idx`: department, starts_at where status = 'booked'; `appointment_booked_end_idx`: ends_at where status = 'booked'
+- **Extra indexes:** `appointment_staff_day_idx`: staff, local_date; `appointment_patient_idx`: patient, starts_at; `appointment_start_idx`: -starts_at; `appointment_booked_dept_idx`: department, starts_at where status = 'booked'; `appointment_booked_end_idx`: ends_at where status = 'booked'; `appointment_to_remind_idx`: local_date where (reminded_at is empty AND status = 'booked')
 
 | Column | Type | Empty allowed | Default | Allowed values | Set by | Sensitivity | Meaning |
 |---|---|---|---|---|---|---|---|
@@ -1598,6 +1598,7 @@ A patient booked into a slot of a doctor's OPD session (HIMS-OPD-002; P0 part 02
 | `checked_in_by_id` | uuid → users.id | yes | — | on delete PROTECT | System (who did it) | Internal: Person reference (id only) | Checked in by |
 | `called_at` | timestamp with time zone | yes | — | — | System | Clinical: Patient health-related data (which specialty a person sees) | When the patient was called in to the doctor |
 | `seen_at` | timestamp with time zone | yes | — | — | System | Clinical: Patient health-related data (which specialty a person sees) | When the doctor was done |
+| `reminded_at` | timestamp with time zone | yes | — | — | System | Clinical: Patient health-related data (which specialty a person sees) | When the day-before reminder was dealt with (queued, or not sent and why in the message log) |
 
 ## Audit log and tamper evidence
 
@@ -1918,7 +1919,7 @@ One email or SMS sent by HIMS (spec 4.23; HIMS-NOTIF-001), with its delivery out
 
 - **Model:** `notifications.Notification`
 - **Lifecycle:** Kept as the delivery log; the real (secret-bearing) text is erased once delivered. Sent, given-up and not-sent ones purged after the period the hospital sets, unless on legal hold (HIMS-COMP-006); waiting ones never.
-- **Extra indexes:** `notification_retry_idx`: status, next_attempt_at; `notification_created_idx`: created_at
+- **Extra indexes:** `notification_retry_idx`: status, next_attempt_at; `notification_created_idx`: created_at; `notification_related_idx`: related_type, related_id
 
 | Column | Type | Empty allowed | Default | Allowed values | Set by | Sensitivity | Meaning |
 |---|---|---|---|---|---|---|---|
@@ -1929,7 +1930,7 @@ One email or SMS sent by HIMS (spec 4.23; HIMS-NOTIF-001), with its delivery out
 | `template` | varchar(80) | no | — | up to 80 characters | Person | Internal: Business data | Which message, e.g. identity.invitation (no personal data). |
 | `recipients` | jsonb | no | list() | — | Person | Restricted: Contact | Email addresses or phone numbers. |
 | `subject` | varchar(255) | no | — | up to 255 characters | Person | Restricted: Message (secrets hidden) | Subject |
-| `body` | text | no | — | — | Person | Restricted: Message (secrets hidden) | Readable copy with sign-in links and secrets hidden. |
+| `body` | text | no | — | — | Person | Restricted: Message (secrets hidden) | Readable copy with sign-in links and secrets hidden (none for messages to patients). |
 | `body_encrypted` | text | no | — | — | Person | Secret: Message until delivered (encrypted) | Real text until delivered. |
 | `status` | varchar(10) | no | `Notification.Status.PENDING` | `pending` (Waiting to be sent), `sent` (Sent), `failed` (Failed, will retry), `gave_up` (Failed, no more retries), `skipped` (Not sent) | Person | Internal: Business data | Status |
 | `attempts` | smallint | no | `0` | — | Person | Internal: Business data | Attempts |

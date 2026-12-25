@@ -469,6 +469,8 @@ def _appointments(organization, built: dict, n: dict, tag: str) -> int:
             "booked_by_id": "(%(users)s::uuid[])[1 + (g %% %(n_users)s)]",
             "cancel_reason": f"CASE WHEN {cancelled} THEN 'patient_request' ELSE '' END",
             "cancelled_at": f"CASE WHEN {cancelled} THEN {starts} - interval '1 day' END",
+            # Reminded the day before (HIMS-OPD-004): every one up to today; from tomorrow not yet.
+            "reminded_at": f"CASE WHEN {day} <= current_date THEN {starts} - interval '1 day' END",
         },
         params,
     )
@@ -553,8 +555,13 @@ def _bulk(organization, built: dict, n: dict, tag: str) -> dict[str, int]:
         {
             "created_at": year_ago,
             "channel": "'email'",
-            "category": "'staff'",
-            "template": "'invitation'",
+            # One in three is about an appointment (HIMS-OPD-004: confirmations, reminders).
+            "category": "CASE WHEN g %% 3 = 0 THEN 'patient' ELSE 'staff' END",
+            "template": "CASE WHEN g %% 3 = 0 THEN 'scheduling.appointment_reminder' "
+            "ELSE 'invitation' END",
+            "related_type": "CASE WHEN g %% 3 = 0 THEN 'appointment' ELSE '' END",
+            "related_id": "CASE WHEN g %% 3 = 0 THEN md5(%(tag)s || g::text)::uuid::text "
+            "ELSE '' END",
             "recipients": "jsonb_build_array('staff' || lpad((g %% 2000)::text, 6, '0') "
             "|| '@synthetic.test')",
             "subject": "'Synthetic message'",

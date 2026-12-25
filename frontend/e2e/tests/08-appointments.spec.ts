@@ -91,7 +91,7 @@ test("booked again, the chart shows it; the doctor away puts her under To move",
 
   const admin = await (await browser.newContext({ storageState: storageFor("admin") })).newPage();
   await admin.goto("/doctor-schedules");
-  await admin.getByRole("button", { name: "Doctor away" }).click();
+  await admin.getByRole("button", { name: "Doctor away", exact: true }).click();
   const away = admin.getByRole("dialog");
   await away.getByLabel("First day").fill(NEXT_WEEK);
   await away.getByLabel("Why?").fill("Conference");

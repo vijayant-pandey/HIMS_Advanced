@@ -158,6 +158,8 @@ const BOOKED = {
   checked_in_at: null,
   called_at: null,
   seen_at: null,
+  reminded_at: null,
+  emails: [] as Record<string, unknown>[],
   version: 2,
 };
 
@@ -213,9 +215,12 @@ function renderPage(
   grants: string[],
   routes: Record<string, unknown> = {},
   state: unknown = null,
+  posts: Record<string, unknown> = {},
 ) {
   const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
+    if (init?.method === "POST")
+      for (const [path, body] of Object.entries(posts)) if (url.endsWith(path)) return json(body);
     if (init?.method === "POST" && url.includes("/schedule-exceptions/") && !url.includes("cancel"))
       return json({ exception: AWAY, affected: [session(DAYS[2]!)], bookings: [BOOKED] }, 201);
     if (init?.method === "POST" && url.includes("/appointments/")) return json(BOOKED, 201);
@@ -490,6 +495,77 @@ describe("Appointments (HIMS-OPD-002)", () => {
     expect(screen.queryByRole("button", { name: /book with/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Move / })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Book over the slots/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("Appointment emails to patients (HIMS-OPD-004)", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const grants = ["appointments.view", "appointments.manage"];
+  const email = (label: string, status: string, statusLabel: string, extra: Record<string, unknown> = {}) => ({
+    message: `scheduling.appointment_${label.toLowerCase()}`,
+    label,
+    status,
+    status_label: statusLabel,
+    to: status === "skipped" ? "" : "a•••@synthetic.test",
+    not_sent: "",
+    at: `${DAYS[0]}T04:30:00Z`,
+    ...extra,
+  });
+  const SAID_NO = { emails: [email("Confirmation", "skipped", "Not sent", { not_sent: "The patient said no to email." })] };
+  const TO_MOVE = "scheduling.appointment_to_move";
+
+  it("shows each appointment's latest email, or why none went", async () => {
+    renderPage(<AppointmentsPage />, grants, {
+      ...APPOINTMENT_ROUTES,
+      "/appointments/day/": dayView({
+        appointments: [
+          { ...BOOKED, emails: [email("Confirmation", "sent", "Sent"), email("Reminder", "sent", "Sent")] },
+          { ...BOOKED, id: "ap-2", time: "09:10", patient_name: "Bina Rao", ...SAID_NO },
+        ],
+      }),
+    });
+    const table = await screen.findByRole("table", { name: "Appointments in Cardiology" });
+    const rows = within(table).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("Reminder: sent");
+    expect(rows[2]).toHaveTextContent("Confirmation: not sent (The patient said no to email.)");
+  });
+
+  it("after booking, says whether the patient is emailed", async () => {
+    renderPage(<AppointmentsPage />, grants, APPOINTMENT_ROUTES, null, {
+      "/appointments/": { ...BOOKED, emails: [email("Confirmation", "pending", "Waiting to be sent")] },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "09:10 free: book with Ravi Kumar" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/Find the patient/), { target: { value: "Asha" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Search" }));
+    fireEvent.click(await within(dialog).findByLabelText(/Asha Kumar · MRN-00000007/));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Book" }));
+    expect(await screen.findByText(/The patient is emailed \(a•••@synthetic\.test\)\./)).toHaveTextContent(
+      /^Booked: Asha Kumar \(MRN-00000007\)/,
+    );
+  });
+
+  it("emails a patient on the To move list once, and shows it", async () => {
+    const told = { ...BOOKED, id: "ap-9", patient_name: "Bina Rao", emails: [email("Needs a new time", "sent", "Sent", { message: TO_MOVE })] };
+    const fetchMock = renderPage(
+      <AppointmentsPage />,
+      grants,
+      {
+        ...APPOINTMENT_ROUTES,
+        "/appointments/to-rebook/": [
+          { appointment: { ...BOOKED, id: "ap-9", patient_name: "Bina Rao", patient_mrn: "MRN-00000009" }, why: "Away: Conference" },
+          { appointment: { ...told, id: "ap-8", patient_name: "Chitra Das", patient_mrn: "MRN-00000008" }, why: "Away: Conference" },
+        ],
+      },
+      null,
+      { "/appointments/ap-9/tell-patient/": told },
+    );
+    const toMove = await screen.findByRole("table", { name: "Appointments to move" });
+    expect(within(toMove).getAllByRole("row")[2]).toHaveTextContent("Needs a new time: sent");
+    expect(within(toMove).queryByRole("button", { name: "Email Chitra Das" })).not.toBeInTheDocument();
+    fireEvent.click(within(toMove).getByRole("button", { name: "Email Bina Rao" }));
+    await vi.waitFor(() => expect(sent(fetchMock, "/appointments/ap-9/tell-patient/")).toEqual({ version: 2 }));
+    expect(await screen.findByText(/^Told: Bina Rao \(MRN-00000007\)\. Needs a new time: sent\.$/)).toBeInTheDocument();
   });
 });
 

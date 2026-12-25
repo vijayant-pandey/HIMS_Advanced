@@ -184,7 +184,9 @@ def set_up(hospital: Hospital, *, password_env: str, reset: bool, small: bool, s
     )
     say("  filling it with demo records (a few minutes)...")
     _manage(
-        env,
+        # The demo's emails to patients and staff (HIMS-OPD-004) are kept in memory while it
+        # fills, not printed here: they stay in the message log, marked sent.
+        {**env, "DJANGO_EMAIL_BACKEND": "django.core.mail.backends.locmem.EmailBackend"},
         "seed_demo_hospital",
         f"--hospital={hospital.key}",
         f"--password-env={password_env}",

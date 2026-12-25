@@ -529,6 +529,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/appointments/{id}/tell-patient/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description For a patient on the To move list: email them that the doctor cannot see them at the
+         *     booked time and that the hospital will contact them (HIMS-OPD-004). Once; when they did
+         *     not agree to email, it is recorded as not sent, with why, so the front desk phones.
+         */
+        post: operations["appointments_tell_patient_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/appointments/{id}/undo-no-show/": {
         parameters: {
             query?: never;
@@ -4833,6 +4854,8 @@ export interface components {
         /**
          * @description An appointment. A restricted record's name and reason are shown only to people who may
          *     open restricted records (HIMS-PAT-006); its MRN is shown, as an exact MRN search does.
+         *     ``emails`` (HIMS-OPD-004) is filled on the Appointments page, the To move list and the answer
+         *     to one appointment; elsewhere it is empty.
          */
         Appointment: {
             /** Format: uuid */
@@ -4897,6 +4920,12 @@ export interface components {
              * @description When the doctor was done
              */
             readonly seen_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the day-before reminder was dealt with (queued, or not sent and why in the message log)
+             */
+            readonly reminded_at: string | null;
+            readonly emails: components["schemas"]["AppointmentEmail"][];
             readonly version: number;
         };
         /**
@@ -4915,6 +4944,25 @@ export interface components {
          * @enum {string}
          */
         AppointmentCancelReasonEnum: "patient_request" | "hospital" | "doctor_unavailable" | "rescheduled" | "left_unseen";
+        /** @description One email to the patient about the appointment (HIMS-OPD-004), from the message log. */
+        AppointmentEmail: {
+            /** @description e.g. scheduling.appointment_reminder */
+            message: string;
+            /** @description e.g. Reminder */
+            label: string;
+            /** @description pending, sent, failed, gave_up or skipped */
+            status: string;
+            status_label: string;
+            /** @description The address, masked */
+            to: string;
+            /** @description Why it was not sent (empty when it was) */
+            not_sent: string;
+            /**
+             * Format: date-time
+             * @description When it was sent, or recorded
+             */
+            at: string;
+        };
         /**
          * @description * `new` - New
          *     * `follow_up` - Follow-up
@@ -6903,9 +6951,10 @@ export interface components {
             readonly category: string;
             /** @description Which message, e.g. identity.invitation (no personal data). */
             readonly template: string;
+            /** @description Masked for messages to patients (HIMS-OPD-004) */
             readonly recipients: string[];
             readonly subject: string;
-            /** @description Readable copy with sign-in links and secrets hidden. */
+            /** @description Readable copy with sign-in links and secrets hidden (none for messages to patients). */
             readonly body: string;
             readonly status: components["schemas"]["NotificationStatusEnum"];
             readonly status_label: string;
@@ -10583,6 +10632,32 @@ export interface operations {
         };
     };
     appointments_seen_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this appointment. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueueStepRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Appointment"];
+                };
+            };
+        };
+    };
+    appointments_tell_patient_create: {
         parameters: {
             query?: never;
             header?: never;

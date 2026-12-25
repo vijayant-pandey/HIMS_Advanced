@@ -131,6 +131,10 @@ export const useCancelAppointment = (id: string) =>
     api.post<Appointment>(`/appointments/${id}/cancel/`, body),
   );
 
+/** Email a patient on the To move list that the doctor cannot see them at the booked time (HIMS-OPD-004). */
+export const useTellPatient = (id: string) =>
+  useScheduleMutation((body: QueueStepRequest) => api.post<Appointment>(`/appointments/${id}/tell-patient/`, body));
+
 /** The patient search (HIMS-PAT-002) for whom to book: only when asked (each search is audited). */
 export function usePatientSearch(search: string) {
   return useQuery<PaginatedPatientList, ApiError>({

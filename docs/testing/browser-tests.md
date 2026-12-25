@@ -76,6 +76,12 @@ administrator sees the queue without buttons) the India run finishes with `58 pa
 needs only the doctor's session today (started or not), and the screen asks the server for today
 on the hospital's clock, so it passes at any hour CI runs.
 
+**Update 2026-12-22:** with the appointment emails test (`10-appointment-emails.spec.ts`,
+HIMS-OPD-004: the front desk records Leela Kumari's email address and email consent, emails her from
+the To move list that the doctor cannot come (once), moves her to another day, which emails her the
+new time; the administrator's message log shows her address masked) the India run finishes with
+`61 passed`. It uses the days after next week, so it passes at any hour CI runs.
+
 ```
 npm run e2e:us
 ```

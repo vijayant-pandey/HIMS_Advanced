@@ -33,6 +33,10 @@ What one hospital gets (``small`` shrinks it for the automated test):
 * today's OPD queue (HIMS-OPD-003, ``opd_queue.py``): patients checked in with tokens in the
   order they came, a walk-in, one seen, one with the doctor, and the ones who did not come
   (``add_demo_opd_queue`` adds a new day's queue to a hospital filled earlier).
+* emails to patients (HIMS-OPD-004, ``appointment_emails.py``): the booked patients' email
+  addresses (``.test``: never delivered) and consents, one saying no; confirmations of each
+  booking, move and cancellation, the first booked day's reminders, and the To move patients
+  told (``add_demo_appointment_emails`` adds them to a hospital filled earlier).
 
 The hosted Development hospital (Render and Neon, synthetic data only) can get the same records
 when asked for by name (``seed_demo_hospital --hosted-development``, 2026-11-13).
@@ -68,6 +72,7 @@ from apps.facilities.services import (
 )
 from apps.identity.accounts import active_administrators
 from apps.identity.models import User
+from apps.notifications.models import Notification
 from apps.numbering.services import ensure_default_schemes
 from apps.organizations.dates import hospital_today
 from apps.organizations.models import Organization
@@ -95,7 +100,7 @@ from apps.staff.services import (
 )
 from common.environment import LOCAL_ENVIRONMENTS
 
-from .appointments import add_appointment_examples
+from .appointment_emails import add_email_examples
 from .hospitals import Hospital
 from .opd import add_opd_examples
 from .opd_queue import add_queue_examples
@@ -1431,9 +1436,15 @@ def seed_hospital(
     ctx.notes += add_opd_examples(actor=ctx.admin)
     ctx.add("OPD weekly sessions", DoctorSchedule.objects.count())
     ctx.add("OPD exceptions (away, holiday, extra session)", ScheduleException.objects.count())
-    # Appointments (HIMS-OPD-002), booked by each branch's front desk into those sessions.
-    ctx.notes += add_appointment_examples(actor=ctx.admin, desks=ctx.desks)
+    # Appointments (HIMS-OPD-002), booked by each branch's front desk into those sessions, after
+    # the patients are asked about email, so each one tells the patient (HIMS-OPD-004); then the
+    # first day's reminders and the To move emails.
+    ctx.notes += add_email_examples(actor=ctx.admin, desks=ctx.desks)
     ctx.add("appointments (booked, moved, cancelled)", Appointment.objects.count())
+    ctx.add(
+        "emails to patients about appointments (sent or not sent, with why)",
+        Notification.objects.filter(related_type="appointment").count(),
+    )
     # Today's OPD queue (HIMS-OPD-003): check-in with tokens, a walk-in, the queue, no-shows.
     ctx.notes += add_queue_examples(actor=ctx.admin, desks=ctx.desks)
     ctx.add(

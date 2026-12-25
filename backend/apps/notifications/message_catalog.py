@@ -3,9 +3,12 @@ notification settings", 4.23). A hospital can change the wording; the standard s
 
 Rules for the wording: placeholders are written ``{{name}}`` and only the variables listed for
 that message exist, so nobody can pull other data into a message by typing a placeholder. The
-values never hold patient or incident details (spec 13.3). Text is plain: HIMS does not run
-templates as code. ``required`` variables cannot be removed, because the message is useless
-without them (for example the activation link).
+values never hold patient or incident details (spec 13.3), except in the messages to patients
+about their own appointments (category ``patient``, HIMS-OPD-004; P0 part 06: day, time, doctor
+and hospital, never the reason for the visit, the department or a diagnosis). Their subject may
+hold only the hospital's name (``subject_variables``): a subject is seen in inbox lists and on a
+phone's locked screen. Text is plain: HIMS does not run templates as code. ``required`` variables
+cannot be removed, because the message is useless without them (for example the activation link).
 
 The test message on the Messages page is not listed: it checks that delivery works and promises
 to contain no personal data, so it is not editable.
@@ -31,7 +34,12 @@ class MessageSpec:
     body: str
     variables: tuple[Variable, ...]
     required: frozenset[str] = frozenset()
+    # The placeholders the subject may use (None: any of ``variables``).
+    subject_variables: frozenset[str] | None = None
 
+
+# Messages to patients (HIMS-OPD-004): the log keeps no readable copy and hides the address.
+PATIENT = "patient"
 
 HOSPITAL = Variable("hospital", "The hospital's name", "Sunrise Hospitals")
 LINK = Variable("link", "The link to open", "https://hims.example/link")
@@ -42,6 +50,32 @@ COVER_PERIOD = Variable("period", "From and to", "from 12 Nov 2026 09:00 to 14 N
 COVER_REASON = Variable("reason", "Why cover is needed", "Annual leave")
 COVER_ROLES = Variable("roles", "The access lent", "- Head of department (Cardiology)")
 _OPEN_HIMS = "Open HIMS to see it (sign-in needed): {{link}}\n"
+
+
+PATIENT_NAME = Variable("name", "The patient's first name", "Asha")
+VISIT_WHEN = Variable("when", "The day and time", "Tue 16 Nov 2026, 10:30 IST")
+VISIT_DOCTOR = Variable("doctor", "The doctor", "Ravi Kumar")
+VISIT_PLACE = Variable(
+    "place", "The branch and its address", "Sunrise Hospitals Koramangala, 12 Main Road, Bengaluru"
+)
+FRONT_DESK = Variable(
+    "call", "How to reach the front desk (starts with call or contact)", "call +91 80 4000 1000"
+)
+
+
+def _appointment(code, name, when, subject, body, *variables):
+    """A message to a patient about their own appointment (HIMS-OPD-004)."""
+    return MessageSpec(
+        code=code,
+        name=name,
+        when=when,
+        category=PATIENT,
+        subject=subject,
+        body=body,
+        variables=(PATIENT_NAME, VISIT_WHEN, *variables, FRONT_DESK, HOSPITAL),
+        required=frozenset({"when"}),
+        subject_variables=frozenset({"hospital"}),
+    )
 
 
 def _leave(code, name, when, subject, body, *variables, required=()):
@@ -489,6 +523,69 @@ MESSAGES: tuple[MessageSpec, ...] = (
             HOSPITAL,
         ),
         required=frozenset({"licence", "date"}),
+    ),
+    _appointment(
+        "scheduling.appointment_booked",
+        "Appointment booked",
+        "An OPD appointment is booked, if the patient agreed to email (not for walk-ins).",
+        "Your appointment at {{hospital}}",
+        "Hello {{name}},\n\n"
+        "Your appointment is booked:\n\n"
+        "When: {{when}}\nDoctor: {{doctor}}\nWhere: {{place}}\n\n"
+        "Please come 15 minutes early and give your name at the front desk. To change or cancel "
+        "it, {{call}}.\n",
+        VISIT_DOCTOR,
+        VISIT_PLACE,
+    ),
+    _appointment(
+        "scheduling.appointment_moved",
+        "Appointment moved",
+        "An OPD appointment is moved to another time, if the patient agreed to email.",
+        "Your appointment at {{hospital}} has a new time",
+        "Hello {{name}},\n\n"
+        "Your appointment on {{old_when}} has moved. The new time is:\n\n"
+        "When: {{when}}\nDoctor: {{doctor}}\nWhere: {{place}}\n\n"
+        "If this time does not suit you, {{call}}.\n",
+        Variable("old_when", "The earlier day and time", "Mon 15 Nov 2026, 09:00 IST"),
+        VISIT_DOCTOR,
+        VISIT_PLACE,
+    ),
+    _appointment(
+        "scheduling.appointment_cancelled",
+        "Appointment cancelled",
+        "An OPD appointment is cancelled, if the patient agreed to email (not when it was moved, "
+        "or when the patient left the queue).",
+        "Your appointment at {{hospital}} is cancelled",
+        "Hello {{name}},\n\n"
+        "Your appointment on {{when}} with {{doctor}} is cancelled.\n\n"
+        "To book another one, {{call}}.\n",
+        VISIT_DOCTOR,
+    ),
+    _appointment(
+        "scheduling.appointment_reminder",
+        "Appointment reminder",
+        "The day before an OPD appointment, from 10:00 on the hospital's clock, if the patient "
+        "agreed to email (not when it was booked that day, nor when the doctor cannot come).",
+        "Reminder: your appointment at {{hospital}} tomorrow",
+        "Hello {{name}},\n\n"
+        "This is a reminder of your appointment tomorrow:\n\n"
+        "When: {{when}}\nDoctor: {{doctor}}\nWhere: {{place}}\n\n"
+        "Please come 15 minutes early. If you cannot come, {{call}}, so that someone else can "
+        "have the time.\n",
+        VISIT_DOCTOR,
+        VISIT_PLACE,
+    ),
+    _appointment(
+        "scheduling.appointment_to_move",
+        "Appointment needs a new time",
+        "The front desk tells a patient on the To move list that the doctor cannot see them at "
+        "the booked time, if the patient agreed to email.",
+        "Your appointment at {{hospital}} needs a new time",
+        "Hello {{name}},\n\n"
+        "We are sorry: {{doctor}} cannot see patients at the time of your appointment on "
+        "{{when}}.\n\n"
+        "The hospital will contact you to choose a new time, or you can {{call}}.\n",
+        VISIT_DOCTOR,
     ),
 )
 

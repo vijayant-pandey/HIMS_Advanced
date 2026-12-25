@@ -43,8 +43,18 @@ def check_wording(spec: MessageSpec, subject: str, body: str) -> dict[str, str]:
         names = _PLACEHOLDER.findall(text)
         used.update(names)
         unknown = sorted(set(names) - known)
+        private = (
+            sorted(set(names) - spec.subject_variables)
+            if field == "subject" and spec.subject_variables is not None
+            else []
+        )
         if unknown:
             errors[field] = f"{{{{{unknown[0]}}}}} is not available in this message."
+        elif private:
+            errors[field] = (
+                f"{{{{{private[0]}}}}} cannot go in the subject: a subject is seen in inbox lists "
+                "and on a phone's locked screen. Put it in the message."
+            )
         elif "{{" in _PLACEHOLDER.sub("", text) or "}}" in _PLACEHOLDER.sub("", text):
             errors[field] = "Write each placeholder like {{name}}, with two braces on each side."
     if not subject.strip():

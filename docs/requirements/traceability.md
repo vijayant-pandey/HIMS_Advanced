@@ -6,7 +6,7 @@ Every requirement (backlog ticket; ID scheme in [ADR-032](../decisions/ADR-032-r
 
 ## Phase 1
 
-99 of 129 marked Done in the backlog; 111 requirement records in all phases (the approved compliance documents have records too). The tracker's count also includes the approvals of 2026-11-08.
+99 of 129 marked Done in the backlog; 113 requirement records in all phases (the approved compliance documents have records too). The tracker's count also includes the approvals of 2026-11-08.
 
 | ID | Requirement | Status | Record | API endpoints | Backend tests | PRs |
 |---|---|---|---|---|---|---|
@@ -142,7 +142,7 @@ Every requirement (backlog ticket; ID scheme in [ADR-032](../decisions/ADR-032-r
 
 ## Phase 2
 
-7 of 32 marked Done in the Phase 2 backlog ([phase-2-patients.md](../backlog/phase-2-patients.md)).
+9 of 34 marked Done in the Phase 2 backlog ([phase-2-patients.md](../backlog/phase-2-patients.md)).
 
 | ID | Requirement | Status | Record | API endpoints | Backend tests | PRs |
 |---|---|---|---|---|---|---|
@@ -157,12 +157,13 @@ Every requirement (backlog ticket; ID scheme in [ADR-032](../decisions/ADR-032-r
 | HIMS-PAT-009 | Patient name search for very large registers: a one-word search for the commonest family name ranks every match by closeness (HIMS-DATA-003 measured 30,000 matches in 220–360 ms at 500,000 patients, allowed up to 400 ms; it grows with the matches, so about ten times that at 5 million). Before a hospital passes about 2 million patients: rank with a nearest-first trigram index (GiST `<<->`) or, above a number of matches, ask for a second name or the age first; re-measure with `volume_check --scale 4` (gap found in HIMS-DATA-003) | To do | — | — | — | — |
 | HIMS-PAT-007 | Record a patient's death (date and time, by a doctor); the record becomes read-only except medical-records corrections (P0 part 01 §1; gap found in HIMS-PAT-001) | To do | — | — | — | — |
 | HIMS-OPD-001 | Doctor schedules and exceptions | Done 2026-11-15 | [record](outpatient.md#hims-opd-001) | 10 | 5 files | #62 |
-| HIMS-OPD-002 | Appointments without double booking (exclusion constraint), reschedule, cancel | Done 2026-11-15 | [record](outpatient.md#hims-opd-002) | 29 | 5 files | #63 |
-| HIMS-OPD-003 | Walk-ins, tokens and OPD queue; no-show job | Done 2026-11-15 | [record](outpatient.md#hims-opd-003) | 15 | 5 files | this PR |
-| HIMS-OPD-004 | Email confirmations and reminders (needs notification service) | To do | — | — | — | — |
+| HIMS-OPD-002 | Appointments without double booking (exclusion constraint), reschedule, cancel | Done 2026-11-15 | [record](outpatient.md#hims-opd-002) | 30 | 5 files | #63 |
+| HIMS-OPD-003 | Walk-ins, tokens and OPD queue; no-show job | Done 2026-11-15 | [record](outpatient.md#hims-opd-003) | 16 | 5 files | #64 |
+| HIMS-OPD-004 | Email confirmations and reminders (needs notification service) | Done 2026-12-22 | [record](outpatient.md#hims-opd-004) | 20 | 5 files | this PR |
 | HIMS-OPD-005 | OPD sessions for other clinicians (dietitian, physiotherapist, psychologist clinics) and for a department service or room (e.g. an Echo clinic in Room 4): today only doctors hold sessions (P0 part 02 "must be a doctor") and the room is a free-text note (gap found in HIMS-OPD-001; PO to decide which staff types and whether sessions name a service) | To do | — | — | — | — |
 | HIMS-OPD-006 | Waitlist: patients waiting for a slot in a full session or with a doctor, offered the first slot that frees up (spec 4.6 "booking, rescheduling, cancellation and waitlists"; P0 part 01 §4 "Not in Phase 2: waitlist [PO to confirm]"; gap found in HIMS-OPD-002) | To do | — | — | — | — |
 | HIMS-OPD-008 | Waiting-room display of called tokens: a screen in the waiting area showing, per doctor or room, the token now called in and the next ones, without names (spec 4.6 "token or queue management"; HIMS-OPD-003 has the front desk's queue only; gap found in HIMS-OPD-003) | To do | — | — | — | — |
+| HIMS-OPD-009 | Offer a new booking by email to a patient marked "did not come" (a message with the hospital's number, sent by the no-show job or by the front desk), if the PO wants it: some hospitals call instead, and an email after a missed visit can feel like a reprimand (gap noted in HIMS-OPD-003, left out of HIMS-OPD-004) | To do | — | — | — | — |
 | HIMS-OPD-007 | Referral management: a doctor refers a patient to another department or doctor, and the front desk books from the referral; follow-up visits booked from the visit (spec 4.6 "follow-up appointments and referral management"; HIMS-OPD-002 has the new / follow-up kind only; gap found in HIMS-OPD-002) | To do | — | — | — | — |
 | HIMS-CLIN-001 | Outpatient encounter lifecycle with visit numbers | To do | — | — | — | — |
 | HIMS-CLIN-002 | Vitals with plausibility and abnormal flags (LOINC/UCUM) | To do | — | — | — | — |
@@ -178,3 +179,4 @@ Every requirement (backlog ticket; ID scheme in [ADR-032](../decisions/ADR-032-r
 | HIMS-IAM-023 | The read-only reporting database user and patient data: today it reads every column except Secret ones, so patient names, contacts and Clinical columns too. Decide with reporting (minimum necessary, spec 13.3) which patient columns a report may read, and limit the user's grants (or give reports a view without names) before real patient data (gap found in HIMS-DATA-003) | To do | — | — | — | — |
 | HIMS-IAM-022 | Supplier support and patient records: today the supplier's support account never holds patient permissions, even with a lent administrator role (spec 7.2). If the PO wants support to see patients in some cases, add a separate, hospital-approved "include patient records" choice that the hospital is always told about (gap found in HIMS-PAT-001; decisions log row 20) | To do | — | — | — | — |
 | HIMS-DATA-004 | Artifact A review (spec 28.8) for each later P0 domain before it is released, as HIMS-DATA-003 did for patients/MPI: visits and clinical recording with slice 2C (encounters, vitals, allergies, diagnoses, notes), appointments with slice 2B; each adds its tables to the volume check and its database rules to an invariants test (split from HIMS-DATA-003, which is done for patients/MPI) | To do | — | — | 1 files | — |
+| HIMS-DATA-005 | Index check (`check_query_plans`) and two "booked only" indexes: on a small demo hospital whose booked appointments have all ended (statistics from the day it was filled, weeks later), the no-show job's query costs the same through `appointment_booked_dept_idx` as through its own `appointment_booked_end_idx`, and PostgreSQL picks the first, so the check reports "1 of 51 queries" failed although the job works (Neon: 21 marked did not come). When the plan with full reads ruled out uses another index, ask once more with bitmap scans also ruled out (a plain index scan in `ends_at` order then wins), with a test of the tie; at volume the volume check already shows the right index (gap found 2026-12-22 checking the HIMS-OPD-003 after-merge steps on Neon and the PC demo hospitals) | Done 2026-12-22 with HIMS-OPD-004 | [record](platform-and-operations.md#hims-data-005) | — | 3 files | this PR |

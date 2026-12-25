@@ -56,11 +56,27 @@ def _explain(sql: str, params, *, analyze: bool) -> dict:
     }
 
 
-def _explain_without_full_reads(sql: str, params) -> dict:
+def _explain_without_full_reads(sql: str, params, *, bitmaps: bool = True) -> dict:
     with transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute("SET LOCAL enable_seqscan = off")
+            if not bitmaps:
+                cursor.execute("SET LOCAL enable_bitmapscan = off")
         return _explain(sql, params, analyze=False)
+
+
+def _forced(check: QueryCheck, sql: str, params) -> dict:
+    """The plan with full reads ruled out. On a small table two partial indexes can cover the
+    same few rows (two "booked only" indexes once every booked appointment has ended, weeks after
+    a demo hospital was filled): they then cost the same, and PostgreSQL may read the other one
+    through a bitmap scan. Asked once more without bitmap scans, an index that also gives the
+    query's order wins, as it does at volume (HIMS-DATA-005). A query no index serves still
+    fails: the second plan is used only when it is served."""
+    forced = _explain_without_full_reads(sql, params)
+    if _served(check, forced["indexes"]):
+        return forced
+    plain = _explain_without_full_reads(sql, params, bitmaps=False)
+    return plain if _served(check, plain["indexes"]) else forced
 
 
 def table_rows(tables) -> dict[str, int]:
@@ -109,7 +125,7 @@ def check_query(check: QueryCheck, samples: dict, rows_in_table: int) -> dict:
                 "is the quickest way to get most of it."
             )
         elif check.batch and plan["ms"] <= check.budget_ms:
-            forced = _explain_without_full_reads(sql, params)
+            forced = _forced(check, sql, params)
             if _served(check, forced["indexes"]):
                 result["detail"] = (
                     "Most rows are past the cut-off, so reading from the start fills a batch at "
@@ -128,7 +144,7 @@ def check_query(check: QueryCheck, samples: dict, rows_in_table: int) -> dict:
                 "whole."
             )
         else:
-            forced = _explain_without_full_reads(sql, params)
+            forced = _forced(check, sql, params)
             if _served(check, forced["indexes"]):
                 result["detail"] = (
                     f"Small table ({rows_in_table:,} rows): read whole, which is quicker at this "

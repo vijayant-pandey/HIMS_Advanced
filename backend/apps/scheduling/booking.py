@@ -10,6 +10,9 @@ the same moment, one succeeds and the other is told "This slot was just taken".
 What a booking checks: the patient's record is in use (not merged), the slot is a free slot of
 one of the doctor's sessions that day (not past, not taken off by leave, a holiday or anything
 else, ADR-038), not more than 180 days ahead, and the patient is not booked elsewhere at that time.
+
+Booking, moving and cancelling email the patient if they agreed to email (HIMS-OPD-004,
+``patient_emails``), in the same transaction: a refused change sends nothing.
 """
 
 from dataclasses import dataclass
@@ -210,6 +213,10 @@ def book(
         # Another booking for this time was saved a moment ago (the database's own rule).
         _refuse("This slot was just taken: choose another.", "SLOT_TAKEN")
     _audit(AuditAction.APPOINTMENT_BOOKED, appointment, actor=actor, request=request)
+    if rescheduled_from is None:  # a move tells the patient the new time instead
+        from .patient_emails import BOOKED, tell
+
+        tell(appointment, BOOKED, actor=actor)
     return appointment
 
 
@@ -273,6 +280,9 @@ def reschedule(
         },
         metadata={"new_appointment": str(new.pk)},
     )
+    from .patient_emails import MOVED, tell
+
+    tell(new, MOVED, actor=actor, old=old)
     return new
 
 
@@ -299,6 +309,9 @@ def cancel(
         changes={"before": {"status": "booked"}, "after": {"status": "cancelled"}},
         metadata={"cancel_reason": reason},
     )
+    from .patient_emails import CANCELLED, tell
+
+    tell(appointment, CANCELLED, actor=actor)
     return appointment
 
 

@@ -25,6 +25,7 @@ import { useLocation } from "react-router-dom";
 import type {
   Appointment,
   AppointmentCancelChoice,
+  AppointmentEmail,
   AppointmentKind,
   AppointmentSource,
   DayDoctor,
@@ -43,9 +44,14 @@ import {
   useDepartmentDay,
   usePatientSearch,
   useReschedule,
+  useTellPatient,
   useToRebook,
 } from "./api";
 import { offText } from "./labels";
+
+const TO_MOVE_EMAIL = "scheduling.appointment_to_move";
+// Still going, or gone: the patient is not emailed about it again.
+const GOING = ["pending", "sent", "failed"];
 
 type Slot = OpdSession["slots"][number];
 
@@ -74,12 +80,36 @@ export function patientText(item: Pick<Appointment, "patient_name" | "patient_mr
   return `${item.patient_name} (${item.patient_mrn})`;
 }
 
+/** An email to the patient in a few words: "Reminder: sent", "Confirmation: not sent (…)" (HIMS-OPD-004). */
+function oneEmail(email: AppointmentEmail): string {
+  return email.status === "skipped"
+    ? `${email.label}: not sent (${email.not_sent})`
+    : `${email.label}: ${email.status_label.toLowerCase()}`;
+}
+
+/** The latest email to the patient about this appointment, or "—". */
+export function emailText(emails: AppointmentEmail[]): string {
+  const last = emails[emails.length - 1];
+  return last ? oneEmail(last) : "—";
+}
+
+/** What the front desk is told after booking, moving or cancelling: whether the patient is emailed. */
+function doneText(verb: string, item: Appointment): string {
+  const last = item.emails[item.emails.length - 1];
+  const when = `${verb}: ${patientText(item)}, ${formatDay(item.local_date)} ${item.time}.`;
+  if (!last) return when;
+  if (last.status === "skipped") return `${when} No email to the patient: ${last.not_sent}`;
+  return `${when} The patient is emailed (${last.to}).`;
+}
+
 /**
  * Appointments (HIMS-OPD-002; spec 4.6, P0 part 01 section 4): one department's doctors on one day,
  * each session's slots free or booked. The front desk and OPD schedulers book a patient into a free
  * slot (or over the slots when the session allows it), move an appointment to another time and
  * cancel it with the reason; heads of department see it all. Patients whose doctor is now away, on
  * leave, or whose session ended are listed under "To move". Times are on the facility's clock.
+ * Each appointment shows the latest email to the patient (HIMS-OPD-004: confirmation, new time,
+ * cancellation, reminder, or why none went), and the To move list emails a patient whose doctor cannot come.
  */
 export function AppointmentsPage() {
   const location = useLocation();
@@ -98,6 +128,7 @@ export function AppointmentsPage() {
   );
   const [moving, setMoving] = useState<Appointment | null>(null);
   const [cancelling, setCancelling] = useState<Appointment | null>(null);
+  const [done, setDone] = useState("");
   const data = day.data;
   const canBook = !!data?.can_book;
 
@@ -115,6 +146,11 @@ export function AppointmentsPage() {
       {preset && (
         <Alert severity="info" onClose={() => setPreset(null)}>
           Booking for {preset.name} ({preset.mrn}): choose a free slot.
+        </Alert>
+      )}
+      {done && (
+        <Alert severity="success" onClose={() => setDone("")}>
+          {done}
         </Alert>
       )}
       <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 1 }}>
@@ -149,7 +185,13 @@ export function AppointmentsPage() {
       {(departments.isPending || day.isFetching) && <LinearProgress aria-label="Loading the appointments" />}
       {!departments.isPending && active.length === 0 && <Alert severity="info">No departments to show.</Alert>}
       {rebook.data && rebook.data.length > 0 && (
-        <ToMove rows={rebook.data} canBook={canBook} onMove={setMoving} onCancel={setCancelling} />
+        <ToMove
+          rows={rebook.data}
+          canBook={canBook}
+          onMove={setMoving}
+          onCancel={setCancelling}
+          onTold={(a) => setDone(`Told: ${patientText(a)}. ${emailText(a.emails)}.`)}
+        />
       )}
       {data && (
         <DoctorsDay day={data} canBook={canBook} onBook={(doctor, session, slot) => setBooking({ doctor, session, slot })} />
@@ -164,12 +206,31 @@ export function AppointmentsPage() {
           preset={preset}
           onClose={(booked) => {
             setBooking(null);
-            if (booked) setPreset(null);
+            if (booked) {
+              setPreset(null);
+              setDone(doneText("Booked", booked));
+            }
           }}
         />
       )}
-      {moving && <MoveDialog appointment={moving} onClose={() => setMoving(null)} />}
-      {cancelling && <CancelDialog appointment={cancelling} onClose={() => setCancelling(null)} />}
+      {moving && (
+        <MoveDialog
+          appointment={moving}
+          onClose={(moved) => {
+            setMoving(null);
+            if (moved) setDone(doneText("Moved", moved));
+          }}
+        />
+      )}
+      {cancelling && (
+        <CancelDialog
+          appointment={cancelling}
+          onClose={(cancelled) => {
+            setCancelling(null);
+            if (cancelled) setDone(doneText("Cancelled", cancelled));
+          }}
+        />
+      )}
     </Stack>
   );
 }
@@ -302,16 +363,37 @@ function AppointmentActions({
   );
 }
 
+/** Email the patient that the doctor cannot see them then; once, unless it could not go (HIMS-OPD-004). */
+function TellButton({ item, onTold }: { item: Appointment; onTold: (a: Appointment) => void }) {
+  const tell = useTellPatient(item.id);
+  const told = item.emails.some((e) => e.message === TO_MOVE_EMAIL && GOING.includes(e.status));
+  if (told) return null;
+  return (
+    <Stack spacing={0.5}>
+      <Button
+        size="small"
+        disabled={tell.isPending}
+        onClick={() => tell.mutate({ version: item.version }, { onSuccess: onTold })}
+      >
+        Email {item.patient_name}
+      </Button>
+      {tell.error && <ErrorAlert error={tell.error} />}
+    </Stack>
+  );
+}
+
 function ToMove({
   rows,
   canBook,
   onMove,
   onCancel,
+  onTold,
 }: {
   rows: ToRebook[];
   canBook: boolean;
   onMove: (a: Appointment) => void;
   onCancel: (a: Appointment) => void;
+  onTold: (a: Appointment) => void;
 }) {
   return (
     <Paper variant="outlined" component="section" aria-label="To move" sx={{ p: 1.5 }}>
@@ -320,7 +402,8 @@ function ToMove({
       </Typography>
       <Typography variant="body2" sx={{ mb: 1 }}>
         Booked patients whose doctor is now away or on leave, or whose session ended: move each one to another
-        time, or cancel it.
+        time, or cancel it. Email a patient to say the hospital will contact them; a patient who did not agree to
+        email shows why it was not sent: phone them.
         {rows.length >= 200 && " These are the soonest 200: the next ones show as these are moved."}
       </Typography>
       <TableContainer>
@@ -332,6 +415,7 @@ function ToMove({
               <TableCell>Patient</TableCell>
               <TableCell>Doctor</TableCell>
               <TableCell>Why</TableCell>
+              <TableCell>Patient told</TableCell>
               {canBook && <TableCell />}
             </TableRow>
           </TableHead>
@@ -343,9 +427,11 @@ function ToMove({
                 <TableCell>{patientText(appointment)}</TableCell>
                 <TableCell>{appointment.staff_name}</TableCell>
                 <TableCell>{why}</TableCell>
+                <TableCell>{emailText(appointment.emails.filter((e) => e.message === TO_MOVE_EMAIL))}</TableCell>
                 {canBook && (
                   <TableCell>
                     <AppointmentActions item={appointment} onMove={onMove} onCancel={onCancel} />
+                    <TellButton item={appointment} onTold={onTold} />
                   </TableCell>
                 )}
               </TableRow>
@@ -383,6 +469,7 @@ function DayAppointments({
               <TableCell>Visit</TableCell>
               <TableCell>Status</TableCell>
               <TableCell>Reason</TableCell>
+              <TableCell>Email to the patient</TableCell>
               {canBook && <TableCell />}
             </TableRow>
           </TableHead>
@@ -404,6 +491,7 @@ function DayAppointments({
                   {item.token_number ? ` · token ${item.token_number}` : ""}
                 </TableCell>
                 <TableCell>{item.reason || "—"}</TableCell>
+                <TableCell>{emailText(item.emails)}</TableCell>
                 {canBook && (
                   <TableCell>
                     {item.status === "booked" && (
@@ -415,7 +503,7 @@ function DayAppointments({
             ))}
             {day.appointments.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7}>Nobody is booked on this day.</TableCell>
+                <TableCell colSpan={8}>Nobody is booked on this day.</TableCell>
               </TableRow>
             )}
           </TableBody>
@@ -493,7 +581,7 @@ function BookDialog({
   session: OpdSession;
   slot: Slot | null;
   preset: PickedPatient | null;
-  onClose: (booked: boolean) => void;
+  onClose: (booked: Appointment | null) => void;
 }) {
   const book = useBook(useState(() => crypto.randomUUID())[0]);
   const extra = slot === null; // over the slots: into a booked slot
@@ -514,7 +602,7 @@ function BookDialog({
       pending={book.isPending}
       submitLabel="Book"
       submitDisabled={!patient || !startsAt}
-      onClose={() => onClose(false)}
+      onClose={() => onClose(null)}
       onSubmit={() =>
         patient &&
         book.mutate(
@@ -528,7 +616,7 @@ function BookDialog({
             reason: reason.trim(),
             extra,
           },
-          { onSuccess: () => onClose(true) },
+          { onSuccess: (booked) => onClose(booked) },
         )
       }
     >
@@ -584,7 +672,13 @@ function BookDialog({
   );
 }
 
-function MoveDialog({ appointment, onClose }: { appointment: Appointment; onClose: () => void }) {
+function MoveDialog({
+  appointment,
+  onClose,
+}: {
+  appointment: Appointment;
+  onClose: (moved?: Appointment) => void;
+}) {
   const move = useReschedule(appointment.id);
   const [date, setDate] = useState(appointment.local_date);
   const day = useDepartmentDay(appointment.department_id, date);
@@ -605,11 +699,11 @@ function MoveDialog({ appointment, onClose }: { appointment: Appointment; onClos
       pending={move.isPending}
       submitLabel="Move"
       submitDisabled={!startsAt}
-      onClose={onClose}
+      onClose={() => onClose()}
       onSubmit={() =>
         move.mutate(
           { version: appointment.version, starts_at: startsAt, staff: doctorId, extra: false, note: note.trim() },
-          { onSuccess: onClose },
+          { onSuccess: (moved) => onClose(moved) },
         )
       }
     >
@@ -662,7 +756,13 @@ function MoveDialog({ appointment, onClose }: { appointment: Appointment; onClos
   );
 }
 
-function CancelDialog({ appointment, onClose }: { appointment: Appointment; onClose: () => void }) {
+function CancelDialog({
+  appointment,
+  onClose,
+}: {
+  appointment: Appointment;
+  onClose: (cancelled?: Appointment) => void;
+}) {
   const cancel = useCancelAppointment(appointment.id);
   const [reason, setReason] = useState<AppointmentCancelChoice>("patient_request");
   const [note, setNote] = useState("");
@@ -674,9 +774,12 @@ function CancelDialog({ appointment, onClose }: { appointment: Appointment; onCl
       pending={cancel.isPending}
       submitLabel="Cancel appointment"
       submitColor="error"
-      onClose={onClose}
+      onClose={() => onClose()}
       onSubmit={() =>
-        cancel.mutate({ version: appointment.version, reason, note: note.trim() }, { onSuccess: onClose })
+        cancel.mutate(
+          { version: appointment.version, reason, note: note.trim() },
+          { onSuccess: (cancelled) => onClose(cancelled) },
+        )
       }
     >
       <Typography variant="body2">
