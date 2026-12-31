@@ -37,6 +37,10 @@ What one hospital gets (``small`` shrinks it for the automated test):
   addresses (``.test``: never delivered) and consents, one saying no; confirmations of each
   booking, move and cancellation, the first booked day's reminders, and the To move patients
   told (``add_demo_appointment_emails`` adds them to a hospital filled earlier).
+* outpatient visits (HIMS-CLIN-001, ``visits.py``): today's checked-in patients each have a visit
+  with its number; three earlier visits per branch with the cardiologist (one entered in error in
+  the first branch); the head of cardiology also holds the Doctor role (``add_demo_visits`` adds
+  them to a hospital filled earlier).
 
 The hosted Development hospital (Render and Neon, synthetic data only) can get the same records
 when asked for by name (``seed_demo_hospital --hosted-development``, 2026-11-13).
@@ -58,6 +62,7 @@ from apps.access_control.models import Role
 from apps.access_control.services import assign_role
 from apps.beds.models import Bed
 from apps.beds.services import change_bed_status, create_beds_in_room
+from apps.encounters.models import Encounter
 from apps.equipment.models import Equipment, EquipmentServiceRecord
 from apps.equipment.services import change_status, create_equipment, record_service
 from apps.facilities.location_models import Building, Floor, Room, Ward
@@ -106,6 +111,7 @@ from .opd import add_opd_examples
 from .opd_queue import add_queue_examples
 from .patients import DemoPatient, patients_for
 from .people import NameMaker
+from .visits import add_visit_history
 
 SUPPLIER_EMAIL = "support@hims-supplier.demo.test"
 HOSTED_DEVELOPMENT = "development"  # the free hosted environment: synthetic data only
@@ -871,6 +877,15 @@ def _staff(ctx: Context, facility: Facility, departments: dict, branch: dict) ->
         department=cardiology,
         reason="Demo: head of department",
     )
+    # The head of cardiology is its consultant: starts and finishes visits (HIMS-CLIN-001).
+    assign_role(
+        actor=None,
+        user=user,
+        role=roles["doctor"],
+        facility=facility,
+        department=cardiology,
+        reason="Demo: the cardiologist sees OPD patients",
+    )
     ctx.hods[facility.pk] = user
     nurse = team.get("ICU", team["EMR"])[-1]
     user = _account(ctx, nurse, f"nurse.{code}", f"{facility.name}: nurse (basic access)")
@@ -1451,6 +1466,9 @@ def seed_hospital(
         "patients checked in today (OPD queue)",
         Appointment.objects.filter(token_number__isnull=False).count(),
     )
+    # Outpatient visits (HIMS-CLIN-001): today's came with each check-in; earlier ones per branch.
+    ctx.notes += add_visit_history(records=ctx.records)
+    ctx.add("outpatient visits (today's and earlier)", Encounter.objects.count())
     # The Performance screen: an index check of the busy queries on this hospital's own
     # records, the patient search among them (HIMS-DATA-003). Reads only.
     run_index_check(trigger=PerformanceCheck.Trigger.COMMAND)

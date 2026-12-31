@@ -286,3 +286,29 @@ and the outbox query are measured with them. The index check's second try withou
 The reminder job reads at most 200 a batch, every 15 minutes, so 48 ms a batch is well inside its
 100 ms budget; the emails add one query to the day and To move screens, whatever their size. Final
 run: **53 of 53 queries** use their index in time and **50 of 50 screens** are within target.
+
+## Outpatient visits (HIMS-CLIN-001)
+
+The visits part of Artifact A for slice 2C ([review](encounters.md); HIMS-DATA-004). Run on 2026-12-31
+at scale 1 on the same developer PC (7,760,064 rows in all). Every synthetic appointment that was
+checked in has its visit with a visit number, as check-in opens one: **810,534 visits** (past ones
+finished, today's waiting or with the doctor), following the table's rules. The index check now starts
+each query with clean settings (HIMS-CLIN-001's finding); at volume every query used its own index.
+
+| Query | Time | Index |
+|---|---|---|
+| Visits: one patient's visits, newest first (chart Visits tab) | 0.6 ms | `encounter_patient_idx` |
+| Visits: a page of patients' last visit (patient list and search results) | 0.5 ms | `encounter_patient_idx` |
+| Visits: one visit by its number (console search) | 8.0 ms | `encounter_number_unique` |
+| Visits: every visit, newest first (console list) | 0.7 ms | `encounter_arrived_idx` |
+
+| Screen | p95 | Target | Database queries |
+|---|---|---|---|
+| A patient's visits (chart Visits tab) | 15 ms | 300 ms | 9 |
+| Console: outpatient visits | 121 ms | 500 ms | 8 |
+| Patients (newest first), with the last visit | 72 ms | 500 ms | 9 (one more: the last visits) |
+| Patient search: one (common) family name, with the last visit | 233 ms | 500 ms | 12 |
+| Appointments (one department's day), with the visits | 70 ms | 300 ms | 19 |
+| OPD queue (one department today), with the visits | 68 ms | 300 ms | 18 |
+
+Final run: **57 of 57 queries** use their index in time and **52 of 52 screens** are within target.

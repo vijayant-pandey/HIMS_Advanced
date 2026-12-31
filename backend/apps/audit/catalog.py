@@ -32,6 +32,7 @@ CATEGORIES: dict[str, str] = {
     "patient": "Patients",
     "schedule": "Doctor schedules (OPD)",
     "appointment": "Appointments (OPD)",
+    "encounter": "Outpatient visits",
 }
 
 LABELS: dict[str, str] = {
@@ -201,6 +202,12 @@ LABELS: dict[str, str] = {
     A.APPOINTMENT_NO_SHOW: "Appointment marked: the patient did not come",
     A.APPOINTMENT_NO_SHOW_UNDONE: "Did not come undone",
     A.APPOINTMENT_PATIENT_TOLD: "Patient emailed: the doctor cannot come at the booked time",
+    A.ENCOUNTER_ARRIVED: "Visit opened at check-in (visit number issued)",
+    A.ENCOUNTER_STARTED: "Visit started: the patient is with the doctor",
+    A.ENCOUNTER_FINISHED: "Visit finished",
+    A.ENCOUNTER_REOPENED: "Visit reopened",
+    A.ENCOUNTER_CANCELLED: "Visit cancelled: the patient left before being seen",
+    A.ENCOUNTER_ENTERED_IN_ERROR: "Visit marked entered in error",
 }
 
 

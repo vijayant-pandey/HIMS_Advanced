@@ -7,7 +7,7 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
-from apps.access_control.models import AccessDelegation, SupportAccess
+from apps.access_control.models import AccessDelegation, RoleAssignment, SupportAccess
 from apps.beds.models import Bed
 from apps.demo import seed as seed_module
 from apps.demo import setup
@@ -16,6 +16,7 @@ from apps.demo.appointments import add_appointment_examples
 from apps.demo.hospitals import all_hospitals, by_key
 from apps.demo.patients import patients_for
 from apps.demo.seed import SUPPLIER_EMAIL, DemoError, check_safe, seed_hospital
+from apps.encounters.models import Encounter
 from apps.equipment.models import Equipment
 from apps.facilities.location_models import Building, Ward
 from apps.facilities.models import Department, Facility
@@ -129,7 +130,7 @@ def test_a_small_demo_hospital_gets_records_for_every_screen(
     assert "opd.dwk@in-sunrise.demo.test" in accounts
     assert ctx.notes
     opd_queries = [r for r in check.results if r["area"] == "Outpatient (OPD)"]
-    assert len(opd_queries) == 13  # with the reminder job and the emails (HIMS-OPD-004)
+    assert len(opd_queries) == 17  # with the emails (HIMS-OPD-004) and the visits (HIMS-CLIN-001)
     assert {r["key"]: r["detail"] for r in opd_queries if not r["passed"]} == {}
     # Appointments (HIMS-OPD-002): booked by the front desk, one over the slots, one moved, one
     # cancelled, and one to move because its doctor was called away.
@@ -167,6 +168,18 @@ def test_a_small_demo_hospital_gets_records_for_every_screen(
     assert Appointment.objects.filter(reminded_at__isnull=False).exists()
     with pytest.raises(CommandError, match="already asked about email"):
         call_command("add_demo_appointment_emails")
+    # Outpatient visits (HIMS-CLIN-001): each of today's check-ins opened a numbered visit; three
+    # earlier visits, one entered in error by medical records; the head of cardiology is a doctor.
+    checked_in = Appointment.objects.filter(token_number__isnull=False)
+    assert Encounter.objects.filter(appointment__in=checked_in).count() == checked_in.count()
+    assert Encounter.objects.filter(appointment__isnull=True).count() == 3
+    wrong = Encounter.objects.get(status="entered_in_error")
+    assert wrong.error_by.email.startswith("records@")
+    assert RoleAssignment.objects.filter(
+        user__email="hod.dwk@in-sunrise.demo.test", role__code="doctor"
+    ).exists()
+    with pytest.raises(CommandError, match="already has earlier visits"):
+        call_command("add_demo_visits")
     with pytest.raises(DemoError, match="already"):
         seed_hospital(by_key("in-sunrise"), password=None, small=True)
 
@@ -301,3 +314,19 @@ def test_a_hospital_filled_before_appointment_emails_gets_them_added(
     assert sent.filter(template="scheduling.appointment_reminder").exists()
     with pytest.raises(CommandError, match="already asked about email"):
         call_command("add_demo_appointment_emails")
+
+
+def test_a_hospital_filled_before_visits_gets_them_added(
+    provisioned, django_capture_on_commit_callbacks, monkeypatch
+):
+    with monkeypatch.context() as patch:  # as filled before HIMS-CLIN-001: no earlier visits
+        patch.setattr(seed_module, "add_visit_history", lambda **_: [])
+        seed_hospital(by_key("in-sunrise"), password=None, small=True)
+    assert not Encounter.objects.filter(appointment__isnull=True).exists()
+    out = StringIO()
+    with django_capture_on_commit_callbacks(execute=True):
+        call_command("add_demo_visits", stdout=out)
+    assert "earlier visit(s)" in out.getvalue()
+    assert Encounter.objects.filter(appointment__isnull=True).count() == 3
+    with pytest.raises(CommandError, match="already has earlier visits"):
+        call_command("add_demo_visits")

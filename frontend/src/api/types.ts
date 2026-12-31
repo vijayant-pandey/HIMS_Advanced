@@ -274,6 +274,11 @@ export type MyOpdWeek = Schemas["MyOpdWeek"];
 export type Appointment = Schemas["Appointment"];
 /** One email to the patient about an appointment (HIMS-OPD-004). */
 export type AppointmentEmail = Schemas["AppointmentEmail"];
+/** Outpatient visits (HIMS-CLIN-001). */
+export type Encounter = Schemas["Encounter"];
+export type EncounterStatus = Schemas["EncounterStatusEnum"];
+export type VisitStepRequest = Schemas["VisitStepRequest"];
+export type VisitReasonRequest = Schemas["VisitReasonRequest"];
 export type AppointmentKind = Schemas["AppointmentKindEnum"];
 export type AppointmentSource = Schemas["AppointmentSourceEnum"];
 export type AppointmentCancelChoice = Schemas["AppointmentCancelChoiceEnum"];

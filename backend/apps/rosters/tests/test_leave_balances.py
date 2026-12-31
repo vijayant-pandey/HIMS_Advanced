@@ -251,7 +251,10 @@ def test_approving_over_the_balance_needs_a_decision_and_a_reason(
     _entitlement(days=1)
     staff = person(department_a)
     _joined(staff, date(this_year() - 1, 1, 1))
-    start = hospital_today() + timedelta(days=5)
+    # Two days inside one leave year, in the future at any date: "today + 5 days" falls in next
+    # year's balance in late December, or across two years (CI failed on 25 Dec).
+    next_year = this_year() + 1
+    start = _in_year(next_year, month=6, day=1)
     leave = _leave(staff, department_a, start, start + timedelta(days=1), status="requested")
     listed = client.get(f"{API}/leave-requests/{leave.pk}/").json()
     assert listed["balance_after"] == -1
@@ -266,7 +269,7 @@ def test_approving_over_the_balance_needs_a_decision_and_a_reason(
     assert approved.status_code == 200, approved.content
     event = AuditEvent.objects.get(action=AuditAction.LEAVE_APPROVED)
     assert event.metadata["over_balance_by"] == 1
-    assert _balance(staff).remaining == -1
+    assert _balance(staff, year=next_year).remaining == -1
     assert client.get(f"{API}/leave-requests/{leave.pk}/").json()["balance_after"] is None
 
 

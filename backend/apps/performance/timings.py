@@ -138,6 +138,12 @@ ENDPOINTS: tuple[Endpoint, ...] = (
         "A patient's upcoming appointments (chart Overview)",
         lambda s: f"/api/v1/appointments/?patient_id={s['booked_patient_id']}&upcoming=true",
     ),
+    # Outpatient visits (HIMS-CLIN-001).
+    Endpoint(
+        "patient_visits",
+        "A patient's visits (chart Visits tab)",
+        lambda s: f"/api/v1/encounters/?patient_id={s['booked_patient_id']}",
+    ),
     Endpoint("roles", "Access: roles", _fixed("/api/v1/roles/")),
     Endpoint(
         "role_assignments",
@@ -253,6 +259,7 @@ CONSOLE_ENDPOINTS: tuple[Endpoint, ...] = tuple(
         ("emergency_access", "emergency access", "patients/emergencyaccess"),
         ("doctor_schedules", "doctor schedules", "scheduling/doctorschedule"),
         ("appointments", "appointments", "scheduling/appointment"),
+        ("visits", "outpatient visits", "encounters/encounter"),
     )
 )
 

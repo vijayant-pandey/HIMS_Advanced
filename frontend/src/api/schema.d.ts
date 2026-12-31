@@ -1957,6 +1957,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/encounters/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One patient's visits, newest first (at most 200), in the departments the grant covers. */
+        get: operations["encounters_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/encounters/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One visit. */
+        get: operations["encounters_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/encounters/{id}/entered-in-error/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Medical records mark a visit made for the wrong patient, or by mistake, with the reason.
+         *     It stays on record, struck through.
+         */
+        post: operations["encounters_entered_in_error_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/encounters/{id}/finish/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The doctor finishes the visit (the OPD queue shows the patient seen). */
+        post: operations["encounters_finish_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/encounters/{id}/reopen/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A finished visit opened again, the same day, with a reason. */
+        post: operations["encounters_reopen_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/encounters/{id}/start/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description The doctor starts a waiting patient's visit (the patient is now with the doctor). One
+         *     patient at a time: refused while another visit of this doctor is in progress.
+         */
+        post: operations["encounters_start_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/equipment/": {
         parameters: {
             query?: never;
@@ -4926,6 +5034,8 @@ export interface components {
              */
             readonly reminded_at: string | null;
             readonly emails: components["schemas"]["AppointmentEmail"][];
+            /** @description The visit opened at check-in (HIMS-CLIN-001): id, number, status, version */
+            readonly visit: components["schemas"]["AppointmentVisit"] | null;
             readonly version: number;
         };
         /**
@@ -4986,6 +5096,16 @@ export interface components {
          * @enum {string}
          */
         AppointmentStatusEnum: "booked" | "checked_in" | "in_consultation" | "completed" | "cancelled" | "no_show";
+        /** @description The appointment's visit, in short (HIMS-CLIN-001). */
+        AppointmentVisit: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            /** @description arrived, in_progress, finished, cancelled, entered_in_error */
+            status: string;
+            status_label: string;
+            version: number;
+        };
         ArchiveRequest: {
             reason: string;
         };
@@ -5812,6 +5932,11 @@ export interface components {
             /** Format: date */
             start: string;
             days: string[];
+            /**
+             * Format: date
+             * @description Today on the facility's clock (not the browser's)
+             */
+            today: string;
             doctors: components["schemas"]["WeekDoctor"][];
             exceptions: components["schemas"]["ScheduleException"][];
             can_manage: boolean;
@@ -6005,6 +6130,71 @@ export interface components {
          * @enum {string}
          */
         EmploymentStatusEnum: "active" | "on_leave" | "suspended" | "terminated";
+        /**
+         * @description A visit. A restricted record's name and reason are shown only to people who may open
+         *     restricted records (HIMS-PAT-006), as on the appointments.
+         */
+        Encounter: {
+            /** Format: uuid */
+            readonly id: string;
+            /** @description The visit number, from the hospital's encounter numbering scheme */
+            readonly number: string;
+            readonly kind: components["schemas"]["EncounterKindEnum"];
+            readonly kind_label: string;
+            readonly status: components["schemas"]["EncounterStatusEnum"];
+            readonly status_label: string;
+            /** Format: uuid */
+            readonly patient_id: string;
+            readonly patient_name: string;
+            readonly patient_mrn: string;
+            /** Format: uuid */
+            readonly facility_id: string;
+            readonly facility_name: string;
+            /** Format: uuid */
+            readonly department_id: string;
+            readonly department_name: string;
+            /** Format: uuid */
+            readonly attending_id: string;
+            readonly attending_name: string;
+            /** Format: uuid */
+            readonly appointment_id: string | null;
+            readonly token_number: number | null;
+            /** @description Short; no detailed history */
+            readonly chief_complaint: string;
+            /** @description The visit's day on the facility's clock */
+            readonly day: string;
+            /** @description When the patient arrived, e.g. 09:10 */
+            readonly time: string;
+            /** Format: date-time */
+            readonly arrived_at: string;
+            /** Format: date-time */
+            readonly started_at: string | null;
+            /** Format: date-time */
+            readonly finished_at: string | null;
+            /** Format: date-time */
+            readonly cancelled_at: string | null;
+            readonly cancel_reason: string;
+            /** @description Why it was marked entered in error */
+            readonly error_reason: string;
+            /** Format: date-time */
+            readonly error_at: string | null;
+            readonly error_by_name: string | null;
+            readonly version: number;
+        };
+        /**
+         * @description * `outpatient` - Outpatient
+         * @enum {string}
+         */
+        EncounterKindEnum: "outpatient";
+        /**
+         * @description * `arrived` - Arrived, waiting
+         *     * `in_progress` - With the doctor
+         *     * `finished` - Finished
+         *     * `cancelled` - Cancelled
+         *     * `entered_in_error` - Entered in error
+         * @enum {string}
+         */
+        EncounterStatusEnum: "arrived" | "in_progress" | "finished" | "cancelled" | "entered_in_error";
         EncryptedField: {
             name: string;
             values: number;
@@ -7958,7 +8148,15 @@ export interface components {
          * @enum {string}
          */
         PatientIdentifierKindEnum: "abha_number" | "abha_address" | "aadhaar" | "passport" | "voter_id" | "driving_licence" | "ssn" | "previous_mrn";
-        /** @description The short list (P0 part 01 §2, minimum necessary): no address, ID numbers or full phone. */
+        PatientLastVisit: {
+            /** Format: date */
+            day: string;
+            department_name: string;
+        };
+        /**
+         * @description The short list (P0 part 01 §2, minimum necessary): no address, ID numbers or full phone;
+         *     the last visit's day and department (HIMS-CLIN-001).
+         */
         PatientList: {
             /** Format: uuid */
             readonly id: string;
@@ -7985,6 +8183,8 @@ export interface components {
             readonly created_at: string;
             /** @description In a search: what found the patient (mrn, phone, id_number or name) */
             readonly matched_on: string | null;
+            /** @description The last outpatient visit: its day and department (none yet: null) */
+            readonly last_visit: components["schemas"]["PatientLastVisit"] | null;
         };
         /** @description Register a patient: name, sex, date of birth **or** age, mobile **or** "no phone" (D2). */
         PatientRegisterRequest: {
@@ -8209,6 +8409,8 @@ export interface components {
          *     * `compliance.view` - compliance.view
          *     * `departments.manage` - departments.manage
          *     * `departments.view` - departments.view
+         *     * `encounters.manage` - encounters.manage
+         *     * `encounters.view` - encounters.view
          *     * `equipment.manage` - equipment.manage
          *     * `equipment.view` - equipment.view
          *     * `facilities.manage` - facilities.manage
@@ -8251,7 +8453,7 @@ export interface components {
          *     * `support.access.request` - support.access.request
          * @enum {string}
          */
-        PermissionsEnum: "access.assignments.manage" | "access.reviews.manage" | "access.reviews.view" | "access.roles.manage" | "access.roles.view" | "accounts.manage" | "appointments.manage" | "appointments.view" | "audit.view" | "beds.status.manage" | "catalogs.manage" | "clinical.emergency_access" | "compliance.manage" | "compliance.view" | "departments.manage" | "departments.view" | "equipment.manage" | "equipment.view" | "facilities.manage" | "facilities.view" | "features.manage" | "features.view" | "leave.approve" | "leave.policy.manage" | "locations.manage" | "locations.view" | "notifications.manage" | "notifications.templates.manage" | "notifications.view" | "numbering.manage" | "numbering.view" | "organization.manage" | "organization.view" | "patients.history" | "patients.records_correct" | "patients.register" | "patients.restricted" | "patients.search" | "patients.view" | "platform.admin_console" | "platform.jobs.manage" | "platform.jobs.view" | "platform.performance.manage" | "platform.performance.view" | "recovery.manage" | "recovery.view" | "rota.manage" | "rota.view" | "schedules.manage" | "staff.credentials.verify" | "staff.documents.view" | "staff.manage" | "staff.privileges.manage" | "staff.view" | "support.access.manage" | "support.access.request";
+        PermissionsEnum: "access.assignments.manage" | "access.reviews.manage" | "access.reviews.view" | "access.roles.manage" | "access.roles.view" | "accounts.manage" | "appointments.manage" | "appointments.view" | "audit.view" | "beds.status.manage" | "catalogs.manage" | "clinical.emergency_access" | "compliance.manage" | "compliance.view" | "departments.manage" | "departments.view" | "encounters.manage" | "encounters.view" | "equipment.manage" | "equipment.view" | "facilities.manage" | "facilities.view" | "features.manage" | "features.view" | "leave.approve" | "leave.policy.manage" | "locations.manage" | "locations.view" | "notifications.manage" | "notifications.templates.manage" | "notifications.view" | "numbering.manage" | "numbering.view" | "organization.manage" | "organization.view" | "patients.history" | "patients.records_correct" | "patients.register" | "patients.restricted" | "patients.search" | "patients.view" | "platform.admin_console" | "platform.jobs.manage" | "platform.jobs.view" | "platform.performance.manage" | "platform.performance.view" | "recovery.manage" | "recovery.view" | "rota.manage" | "rota.view" | "schedules.manage" | "staff.credentials.verify" | "staff.documents.view" | "staff.manage" | "staff.privileges.manage" | "staff.view" | "support.access.manage" | "support.access.request";
         Person: {
             /** Format: uuid */
             id: string;
@@ -8345,6 +8547,8 @@ export interface components {
             appointments: components["schemas"]["Appointment"][];
             /** @description May check in, walk in and move the queue */
             can_manage: boolean;
+            /** @description May start and finish visits here, as the doctor (HIMS-CLIN-001) */
+            can_run_visits: boolean;
         };
         QueueStepRequest: {
             version: number;
@@ -9788,6 +9992,14 @@ export interface components {
          * @enum {string}
          */
         VerificationStatusEnum: "unverified" | "verified" | "rejected";
+        VisitReasonRequest: {
+            version: number;
+            /** @description Why (kept in the audit log) */
+            reason: string;
+        };
+        VisitStepRequest: {
+            version: number;
+        };
         WalkInRequest: {
             /** Format: uuid */
             patient: string;
@@ -12868,6 +13080,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DepartmentWeek"];
+                };
+            };
+        };
+    };
+    encounters_list: {
+        parameters: {
+            query: {
+                /** @description The patient */
+                patient_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Encounter"][];
+                };
+            };
+        };
+    };
+    encounters_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this encounter. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Encounter"];
+                };
+            };
+        };
+    };
+    encounters_entered_in_error_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this encounter. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitReasonRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Encounter"];
+                };
+            };
+        };
+    };
+    encounters_finish_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this encounter. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitStepRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Encounter"];
+                };
+            };
+        };
+    };
+    encounters_reopen_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this encounter. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitReasonRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Encounter"];
+                };
+            };
+        };
+    };
+    encounters_start_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this encounter. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitStepRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Encounter"];
                 };
             };
         };

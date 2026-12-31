@@ -21,6 +21,7 @@ EXPECTED_SYSTEM_ROLES = {
     "receptionist",
     "medical-records-officer",
     "scheduler",
+    "doctor",  # HIMS-CLIN-001: Doctor (consultant), P0 part 04
 }
 
 

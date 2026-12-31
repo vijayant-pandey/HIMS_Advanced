@@ -65,6 +65,9 @@ class P:
     APPOINTMENTS_VIEW = "appointments.view"
     APPOINTMENTS_MANAGE = "appointments.manage"
     SCHEDULES_MANAGE = "schedules.manage"
+    # Outpatient visits (HIMS-CLIN-001; P0 part 04).
+    ENCOUNTERS_VIEW = "encounters.view"
+    ENCOUNTERS_MANAGE = "encounters.manage"
 
 
 PERMISSIONS: dict[str, str] = {
@@ -172,6 +175,14 @@ PERMISSIONS: dict[str, str] = {
         "Keep doctors' OPD sessions: add and end weekly sessions, record a doctor away, a holiday "
         "or an extra session (a facility-wide holiday needs a facility or hospital grant)"
     ),
+    P.ENCOUNTERS_VIEW: (
+        "See patients' outpatient visits: visit number, when, department, doctor, status and the "
+        "short reason (no clinical notes)"
+    ),
+    P.ENCOUNTERS_MANAGE: (
+        "Run a visit as the doctor: start it (the patient is with the doctor), finish it, and "
+        "reopen a finished one the same day with a reason"
+    ),
 }
 
 # Never part of the hospital administrator role: only the software supplier's support account
@@ -193,6 +204,8 @@ NOT_FOR_ADMINISTRATORS: frozenset[str] = frozenset(
         # Booking is the front desk's and the OPD scheduler's (P0 part 04 matrix, "Book / check
         # in"; HIMS-OPD-002): administrators see appointments, as they see patients.
         P.APPOINTMENTS_MANAGE,
+        # Visits are run by doctors (P0 part 04: "encounters.manage"; HIMS-CLIN-001).
+        P.ENCOUNTERS_MANAGE,
     }
 )
 
@@ -211,6 +224,9 @@ PATIENT_DATA_PERMISSIONS: frozenset[str] = frozenset(
         # Calendars show booked patients (HIMS-OPD-002), so support never holds these either.
         P.APPOINTMENTS_VIEW,
         P.APPOINTMENTS_MANAGE,
+        # A visit says who saw which doctor (HIMS-CLIN-001).
+        P.ENCOUNTERS_VIEW,
+        P.ENCOUNTERS_MANAGE,
     }
 )
 SUPPLIER_SUPPORT_ROLE = "supplier-support"
@@ -341,6 +357,8 @@ SYSTEM_ROLES: dict[str, dict] = {
             # P0 part 04: the head of department "gains appointments.view, schedules.manage".
             P.APPOINTMENTS_VIEW,
             P.SCHEDULES_MANAGE,
+            # The department's visits (HIMS-CLIN-001).
+            P.ENCOUNTERS_VIEW,
         ],
     },
     "basic-staff": {
@@ -382,6 +400,8 @@ SYSTEM_ROLES: dict[str, dict] = {
             P.PATIENTS_REGISTER,
             P.APPOINTMENTS_VIEW,
             P.APPOINTMENTS_MANAGE,
+            # Check-in opens the visit (its number); the chart lists the visits (HIMS-CLIN-001).
+            P.ENCOUNTERS_VIEW,
         ],
     },
     # Outpatient scheduling (HIMS-OPD-001; P0 part 04 "Scheduler (optional)"). Booking
@@ -416,6 +436,30 @@ SYSTEM_ROLES: dict[str, dict] = {
             P.PATIENTS_HISTORY,
             P.PATIENTS_RESTRICTED,
             P.PATIENTS_RECORDS_CORRECT,
+            # Visits, and marking one entered in error (HIMS-CLIN-001; P0 part 03).
+            P.ENCOUNTERS_VIEW,
+        ],
+    },
+    # Doctors (HIMS-CLIN-001; P0 part 04 "Doctor (consultant)"): their department's patients and
+    # queue, and their visits. Clinical recording (vitals, diagnoses, notes) is added with
+    # HIMS-CLIN-002 to -005, after clinical governance confirms the matrix ([DR]).
+    "doctor": {
+        "name": "Doctor (consultant)",
+        "description": "Sees their department's OPD queue and patients, starts and finishes "
+        "visits (and reopens one the same day), registers a walk-in who is new, and in an "
+        "emergency opens a restricted record (emergency access, reviewed by medical records). "
+        "Assign at department scope (several departments allowed).",
+        "permissions": [
+            P.FACILITIES_VIEW,
+            P.DEPARTMENTS_VIEW,
+            P.ROTA_VIEW,
+            P.PATIENTS_SEARCH,
+            P.PATIENTS_VIEW,
+            P.PATIENTS_REGISTER,
+            P.APPOINTMENTS_VIEW,
+            P.ENCOUNTERS_VIEW,
+            P.ENCOUNTERS_MANAGE,
+            P.EMERGENCY_ACCESS,
         ],
     },
     "equipment-officer": {

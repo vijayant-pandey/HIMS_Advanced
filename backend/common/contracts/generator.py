@@ -53,6 +53,7 @@ AREAS = {
     "patients": "Patients: registration and the patient record",
     "scheduling": "Doctor schedules and appointments: OPD sessions, exceptions, free slots, "
     "booking",
+    "encounters": "Outpatient visits: visit numbers, start, finish, reopen, entered in error",
     "numbering": "Numbering schemes",
     "features": "Feature settings",
     "identity": "Sign-in, two-factor, passkeys, sessions and accounts",

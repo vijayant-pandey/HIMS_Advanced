@@ -96,7 +96,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `GET /api/v1/patients/` |
 | Business purpose | List (patients). Patients, newest registration first, or a patient search (``search``): the short list only (minimum necessary). |
 | Requirements | [HIMS-PAT-001](../../../requirements/patients.md#hims-pat-001), [HIMS-PAT-002](../../../requirements/patients.md#hims-pat-002), [HIMS-PAT-005](../../../requirements/patients.md#hims-pat-005), [HIMS-PAT-006](../../../requirements/patients.md#hims-pat-006) |
-| Actor / permission required | `patients.search` (Look up patients: the short list (name, MRN, age and sex, the phone's last digits)). System roles holding it: Organization administrator, Head of department (HOD), Receptionist / front desk, OPD scheduler, Medical records officer. Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `patients.search` (Look up patients: the short list (name, MRN, age and sex, the phone's last digits)). System roles holding it: Organization administrator, Head of department (HOD), Receptionist / front desk, OPD scheduler, Medical records officer, Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Any grant: a grant at any facility or department is enough, and every record of the hospital is reached (patients keep one MRN in every facility) |
 | Request schema | No body; query: `age`, `facility`, `mrn`, `page`, `page_size`, `search`, `sex` |
 | Response schema | 200 `PaginatedPatientListList` |
@@ -124,7 +124,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `POST /api/v1/patients/` |
 | Business purpose | Add (patients). Register a patient; the MRN is issued in the same step. |
 | Requirements | [HIMS-PAT-001](../../../requirements/patients.md#hims-pat-001), [HIMS-PAT-002](../../../requirements/patients.md#hims-pat-002), [HIMS-PAT-005](../../../requirements/patients.md#hims-pat-005), [HIMS-PAT-006](../../../requirements/patients.md#hims-pat-006) |
-| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer. Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer, Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Any grant: a grant at any facility or department is enough, and every record of the hospital is reached (patients keep one MRN in every facility) |
 | Request schema | `PatientRegisterRequest`: `address_line1` (≤ 255 characters), `address_line2` (≤ 255 characters), `city` (≤ 100 characters), `district` (≤ 100 characters), `state` (≤ 100 characters), `postal_code` (≤ 10 characters), `country` (≤ 2 characters), `facility` (required, uuid), `title` (≤ 20 characters), `given_name` (≤ 150 characters), `middle_name` (≤ 150 characters), `family_name` (≤ 150 characters), `preferred_name` (≤ 150 characters), `date_of_birth` (date), `age_years`, `age_months`, `age_days`, `sex` (required, one of the listed values), `gender_identity` (≤ 60 characters), `pronouns` (≤ 60 characters), `preferred_language` (≤ 35 characters), `marital_status` (one of the listed values), `occupation` (≤ 100 characters), `blood_group_reported` (one of the listed values), `is_unknown`, `identification_note` (≤ 255 characters), `mobile` (≤ 30 characters), `has_no_phone`, `alternate_phone` (≤ 30 characters), `email` (one of the listed values), `relationships`, `identifiers`, `privacy_notice` (one of the listed values), `sms_consent`, `email_consent`, `consent_method` (one of the listed values), `no_guardian_reason` (≤ 255 characters) |
 | Response schema | 201 `PatientDetail` |
@@ -152,7 +152,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `GET /api/v1/patients/registration-options/` |
 | Business purpose | What the registration form offers in this hospital's country (ID number kinds). |
 | Requirements | [HIMS-PAT-001](../../../requirements/patients.md#hims-pat-001), [HIMS-PAT-002](../../../requirements/patients.md#hims-pat-002), [HIMS-PAT-005](../../../requirements/patients.md#hims-pat-005), [HIMS-PAT-006](../../../requirements/patients.md#hims-pat-006) |
-| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer. Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer, Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Any grant: a grant at any facility or department is enough, and every record of the hospital is reached (patients keep one MRN in every facility) |
 | Request schema | No body |
 | Response schema | 200 `RegistrationOptions` |
@@ -208,7 +208,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `GET /api/v1/patients/{pk}/` |
 | Business purpose | Open one (patients). One patient's record: details, contacts, people, ID numbers (masked) and consents. Every opening is audited. A restricted record needs ``patients.restricted`` or emergency access (otherwise 403 ``RESTRICTED_RECORD``). |
 | Requirements | [HIMS-PAT-001](../../../requirements/patients.md#hims-pat-001), [HIMS-PAT-002](../../../requirements/patients.md#hims-pat-002), [HIMS-PAT-005](../../../requirements/patients.md#hims-pat-005), [HIMS-PAT-006](../../../requirements/patients.md#hims-pat-006) |
-| Actor / permission required | `patients.view` (Open a patient's record: details, contacts, guardians and next of kin, ID numbers (masked) and consents. Every opening is in the audit log). System roles holding it: Organization administrator, Head of department (HOD), Receptionist / front desk, Medical records officer. Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `patients.view` (Open a patient's record: details, contacts, guardians and next of kin, ID numbers (masked) and consents. Every opening is in the audit log). System roles holding it: Organization administrator, Head of department (HOD), Receptionist / front desk, Medical records officer, Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Any grant: a grant at any facility or department is enough, and every record of the hospital is reached (patients keep one MRN in every facility) |
 | Request schema | No body |
 | Response schema | 200 `PatientDetail` |
@@ -236,7 +236,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `PATCH /api/v1/patients/{pk}/` |
 | Business purpose | Change (patients). Correct the patient's details; an old name stays findable as an alias. |
 | Requirements | [HIMS-PAT-001](../../../requirements/patients.md#hims-pat-001), [HIMS-PAT-002](../../../requirements/patients.md#hims-pat-002), [HIMS-PAT-005](../../../requirements/patients.md#hims-pat-005), [HIMS-PAT-006](../../../requirements/patients.md#hims-pat-006) |
-| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer. Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer, Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Any grant: a grant at any facility or department is enough, and every record of the hospital is reached (patients keep one MRN in every facility) |
 | Request schema | `PatchedPatientUpdateRequest`: `version`, `title` (≤ 20 characters), `given_name` (≤ 150 characters), `middle_name` (≤ 150 characters), `family_name` (≤ 150 characters), `preferred_name` (≤ 150 characters), `date_of_birth` (date), `birth_date_estimated`, `sex` (one of the listed values), `gender_identity` (≤ 60 characters), `pronouns` (≤ 60 characters), `preferred_language` (≤ 35 characters), `marital_status` (one of the listed values), `occupation` (≤ 100 characters), `blood_group_reported` (one of the listed values), `has_no_phone`, `is_unknown`, `identification_note` (≤ 255 characters) |
 | Response schema | 200 `PatientDetail` |
@@ -264,7 +264,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `POST /api/v1/patients/{pk}/consents/` |
 | Business purpose | Record a consent decision (privacy notice, SMS, email); earlier ones stay as history. |
 | Requirements | [HIMS-PAT-001](../../../requirements/patients.md#hims-pat-001), [HIMS-PAT-002](../../../requirements/patients.md#hims-pat-002), [HIMS-PAT-005](../../../requirements/patients.md#hims-pat-005), [HIMS-PAT-006](../../../requirements/patients.md#hims-pat-006) |
-| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer. Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer, Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Any grant: a grant at any facility or department is enough, and every record of the hospital is reached (patients keep one MRN in every facility) |
 | Request schema | `ConsentCreateRequest`: `kind` (required, one of the listed values), `status` (required, one of the listed values), `method` (required, one of the listed values), `note` (≤ 255 characters) |
 | Response schema | 201 `Consent` |
@@ -292,7 +292,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `POST /api/v1/patients/{pk}/contacts/` |
 | Business purpose | Add a phone, email or address. |
 | Requirements | [HIMS-PAT-001](../../../requirements/patients.md#hims-pat-001), [HIMS-PAT-002](../../../requirements/patients.md#hims-pat-002), [HIMS-PAT-005](../../../requirements/patients.md#hims-pat-005), [HIMS-PAT-006](../../../requirements/patients.md#hims-pat-006) |
-| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer. Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer, Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Any grant: a grant at any facility or department is enough, and every record of the hospital is reached (patients keep one MRN in every facility) |
 | Request schema | `ContactCreateRequest`: `address_line1` (≤ 255 characters), `address_line2` (≤ 255 characters), `city` (≤ 100 characters), `district` (≤ 100 characters), `state` (≤ 100 characters), `postal_code` (≤ 10 characters), `country` (≤ 2 characters), `kind` (required, one of the listed values), `phone` (≤ 30 characters), `email` (one of the listed values), `is_primary` |
 | Response schema | 201 `Contact` |
@@ -320,7 +320,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `PATCH /api/v1/patients/{pk}/contacts/{contact_id}/` |
 | Business purpose | Correct a contact, make it the main one, or end it (kept on record). |
 | Requirements | [HIMS-PAT-001](../../../requirements/patients.md#hims-pat-001), [HIMS-PAT-002](../../../requirements/patients.md#hims-pat-002), [HIMS-PAT-005](../../../requirements/patients.md#hims-pat-005), [HIMS-PAT-006](../../../requirements/patients.md#hims-pat-006) |
-| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer. Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer, Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Any grant: a grant at any facility or department is enough, and every record of the hospital is reached (patients keep one MRN in every facility) |
 | Request schema | `PatchedContactUpdateRequest`: `version`, `phone` (≤ 30 characters), `email` (one of the listed values), `address_line1` (≤ 255 characters), `address_line2` (≤ 255 characters), `city` (≤ 100 characters), `district` (≤ 100 characters), `state` (≤ 100 characters), `postal_code` (≤ 10 characters), `country` (≤ 2 characters), `is_primary`, `is_active` |
 | Response schema | 200 `Contact` |
@@ -348,7 +348,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `POST /api/v1/patients/{pk}/emergency-access/` |
 | Business purpose | Emergency access to a restricted record (D14): 4 hours, with a reason; medical records are told at once and review it afterwards. |
 | Requirements | [HIMS-PAT-001](../../../requirements/patients.md#hims-pat-001), [HIMS-PAT-002](../../../requirements/patients.md#hims-pat-002), [HIMS-PAT-005](../../../requirements/patients.md#hims-pat-005), [HIMS-PAT-006](../../../requirements/patients.md#hims-pat-006) |
-| Actor / permission required | `clinical.emergency_access` (Emergency access: open a restricted patient record for 4 hours, with a reason. Medical records are told at once and review it). System roles holding it: Head of department (HOD). Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `clinical.emergency_access` (Emergency access: open a restricted patient record for 4 hours, with a reason. Medical records are told at once and review it). System roles holding it: Head of department (HOD), Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Any grant: a grant at any facility or department is enough, and every record of the hospital is reached (patients keep one MRN in every facility) |
 | Request schema | `EmergencyAccessOpenRequest`: `reason` (required, ≤ 500 characters) |
 | Response schema | 201 `OwnEmergencyAccess` |
@@ -376,7 +376,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `POST /api/v1/patients/{pk}/emergency-access/end/` |
 | Business purpose | End your emergency access to this record early (done with it). |
 | Requirements | [HIMS-PAT-001](../../../requirements/patients.md#hims-pat-001), [HIMS-PAT-002](../../../requirements/patients.md#hims-pat-002), [HIMS-PAT-005](../../../requirements/patients.md#hims-pat-005), [HIMS-PAT-006](../../../requirements/patients.md#hims-pat-006) |
-| Actor / permission required | `clinical.emergency_access` (Emergency access: open a restricted patient record for 4 hours, with a reason. Medical records are told at once and review it). System roles holding it: Head of department (HOD). Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `clinical.emergency_access` (Emergency access: open a restricted patient record for 4 hours, with a reason. Medical records are told at once and review it). System roles holding it: Head of department (HOD), Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Any grant: a grant at any facility or department is enough, and every record of the hospital is reached (patients keep one MRN in every facility) |
 | Request schema | No body |
 | Response schema | 200 `OwnEmergencyAccess` |
@@ -432,7 +432,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `POST /api/v1/patients/{pk}/identifiers/` |
 | Business purpose | Add an ID number: checked, stored encrypted, shown masked; one-per-person kinds are refused when another patient has the number. |
 | Requirements | [HIMS-PAT-001](../../../requirements/patients.md#hims-pat-001), [HIMS-PAT-002](../../../requirements/patients.md#hims-pat-002), [HIMS-PAT-005](../../../requirements/patients.md#hims-pat-005), [HIMS-PAT-006](../../../requirements/patients.md#hims-pat-006) |
-| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer. Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer, Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Any grant: a grant at any facility or department is enough, and every record of the hospital is reached (patients keep one MRN in every facility) |
 | Request schema | `IdentifierInputRequest`: `kind` (required, one of the listed values), `value` (required, ≤ 64 characters), `issuer` (≤ 100 characters), `valid_until` (date) |
 | Response schema | 201 `Identifier` |
@@ -460,7 +460,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `POST /api/v1/patients/{pk}/identifiers/{identifier_id}/end/` |
 | Business purpose | End a wrong or replaced ID number, with a reason (kept on record, never deleted). |
 | Requirements | [HIMS-PAT-001](../../../requirements/patients.md#hims-pat-001), [HIMS-PAT-002](../../../requirements/patients.md#hims-pat-002), [HIMS-PAT-005](../../../requirements/patients.md#hims-pat-005), [HIMS-PAT-006](../../../requirements/patients.md#hims-pat-006) |
-| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer. Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer, Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Any grant: a grant at any facility or department is enough, and every record of the hospital is reached (patients keep one MRN in every facility) |
 | Request schema | `IdentifierEndRequest`: `version` (required), `reason` (required, ≤ 255 characters) |
 | Response schema | 200 `Identifier` |
@@ -488,7 +488,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `POST /api/v1/patients/{pk}/relationships/` |
 | Business purpose | Add a parent, guardian, next of kin, emergency contact or caregiver. |
 | Requirements | [HIMS-PAT-001](../../../requirements/patients.md#hims-pat-001), [HIMS-PAT-002](../../../requirements/patients.md#hims-pat-002), [HIMS-PAT-005](../../../requirements/patients.md#hims-pat-005), [HIMS-PAT-006](../../../requirements/patients.md#hims-pat-006) |
-| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer. Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer, Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Any grant: a grant at any facility or department is enough, and every record of the hospital is reached (patients keep one MRN in every facility) |
 | Request schema | `RelationshipCreateRequest`: `relation` (required, one of the listed values), `name` (required, ≤ 200 characters), `phone` (≤ 30 characters), `is_legal_guardian`, `is_emergency_contact`, `note` (≤ 255 characters), `related_patient` (uuid) |
 | Response schema | 201 `Relationship` |
@@ -516,7 +516,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `PATCH /api/v1/patients/{pk}/relationships/{relationship_id}/` |
 | Business purpose | Correct a relationship or end it (kept on record). |
 | Requirements | [HIMS-PAT-001](../../../requirements/patients.md#hims-pat-001), [HIMS-PAT-002](../../../requirements/patients.md#hims-pat-002), [HIMS-PAT-005](../../../requirements/patients.md#hims-pat-005), [HIMS-PAT-006](../../../requirements/patients.md#hims-pat-006) |
-| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer. Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `patients.register` (Register patients (MRN issued) and correct their details, contacts, guardians, ID numbers and consents). System roles holding it: Receptionist / front desk, Medical records officer, Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Any grant: a grant at any facility or department is enough, and every record of the hospital is reached (patients keep one MRN in every facility) |
 | Request schema | `PatchedRelationshipUpdateRequest`: `version`, `relation` (one of the listed values), `name` (≤ 200 characters), `phone` (≤ 30 characters), `is_legal_guardian`, `is_emergency_contact`, `related_patient` (uuid), `note` (≤ 255 characters), `is_active` |
 | Response schema | 200 `Relationship` |

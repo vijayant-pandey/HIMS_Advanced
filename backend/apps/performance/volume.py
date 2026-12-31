@@ -476,6 +476,41 @@ def _appointments(organization, built: dict, n: dict, tag: str) -> int:
     )
 
 
+def _encounters(organization, tag: str) -> int:
+    """A visit for every appointment that was checked in (HIMS-CLIN-001), with a visit number, as
+    check-in opens one: past ones finished, today's waiting or with the doctor. Follows the table's
+    rules (each status's times, in order; one visit per appointment; numbers unique)."""
+    from apps.encounters.models import Encounter
+
+    table = Encounter._meta.db_table
+    sql = f"""
+        INSERT INTO "{table}" (
+            id, organization_id, created_at, updated_at, version, patient_id, facility_id,
+            department_id, attending_id, appointment_id, number, kind, status, chief_complaint,
+            arrived_at, started_at, finished_at, cancel_reason, error_reason
+        )
+        SELECT
+            gen_random_uuid(), a.organization_id, a.checked_in_at, a.checked_in_at, 1,
+            a.patient_id, a.facility_id, a.department_id, a.staff_id, a.id,
+            'ENC-' || %(tag)s || '-' || lpad((row_number() OVER (ORDER BY a.checked_in_at))::text,
+                8, '0'),
+            'outpatient',
+            CASE a.status WHEN 'completed' THEN 'finished' WHEN 'in_consultation' THEN 'in_progress'
+                ELSE 'arrived' END,
+            left(a.reason, 300), a.checked_in_at,
+            CASE WHEN a.status IN ('completed', 'in_consultation') THEN a.called_at END,
+            CASE WHEN a.status = 'completed' THEN a.seen_at END,
+            '', ''
+        FROM appointments a
+        WHERE a.organization_id = %(org)s AND a.checked_in_at IS NOT NULL
+          AND a.status IN ('checked_in', 'in_consultation', 'completed')
+          AND NOT EXISTS (SELECT 1 FROM "{table}" e WHERE e.appointment_id = a.id)
+    """  # noqa: S608 - the table name comes from the model; every value is a parameter
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute(sql, {"tag": tag, "org": str(organization.pk)})
+        return cursor.rowcount
+
+
 ACTIONS = [
     "auth.login.succeeded",
     "auth.logout",
@@ -924,6 +959,7 @@ MAIN_TABLES = (
     "doctor_schedules",
     "schedule_exceptions",
     "appointments",
+    "encounters",
     "audit_events",
     "user_sessions",
     "notifications",
@@ -967,6 +1003,8 @@ def seed(*, scale: float = 1.0, progress=None) -> dict[str, int]:
         added[table] = added.get(table, 0) + rows
     say(f"Appointments: {n['appointments']:,}, five a doctor a day...")
     added["appointments"] = _appointments(organization, built, n, tag)
+    say("Outpatient visits: one for every appointment checked in...")
+    added["encounters"] = _encounters(organization, tag)
     added.update({"staff_members": n["staff"], "users": n["staff"], "beds": n["wards"] * 30})
     say("Updating PostgreSQL's statistics (ANALYZE)...")
     with connection.cursor() as cursor:

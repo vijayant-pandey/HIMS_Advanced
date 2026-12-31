@@ -25,6 +25,7 @@ const ROW: PatientListItem = {
   registered_facility_name: "Facility A",
   created_at: "2026-11-12T05:00:00Z",
   matched_on: null,
+  last_visit: { day: "2026-11-20", department_name: "Cardiology" }, // HIMS-CLIN-001
 };
 
 const DETAIL: PatientDetail = {
@@ -249,6 +250,7 @@ describe("Patients (HIMS-PAT-001)", { timeout: 20_000 }, () => {
     expect(row).toHaveTextContent("Asha Verma");
     expect(row).toHaveTextContent("~34 y F");
     expect(row).toHaveTextContent("…3210");
+    expect(row).toHaveTextContent("Cardiology"); // the last visit (HIMS-CLIN-001)
     expect(screen.getByRole("heading", { name: "Newest registrations" })).toBeInTheDocument();
     fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: " aasha  " } });
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "Sex" }));
@@ -422,6 +424,76 @@ describe("Patients (HIMS-PAT-001)", { timeout: 20_000 }, () => {
 });
 
 // HIMS-PAT-006: restricted (VIP, staff) records and emergency access.
+describe("Visits (HIMS-CLIN-001)", { timeout: 20_000 }, () => {
+  afterEach(() => vi.restoreAllMocks());
+  const visit = (id: string, number: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    number,
+    kind: "outpatient",
+    kind_label: "Outpatient",
+    status: "finished",
+    status_label: "Finished",
+    patient_id: "p1",
+    patient_name: "Asha Verma",
+    patient_mrn: "MRN-00000001",
+    facility_id: "f1",
+    facility_name: "Facility A",
+    department_id: "d1",
+    department_name: "Cardiology",
+    attending_id: "s1",
+    attending_name: "Ravi Kumar",
+    appointment_id: null,
+    token_number: 3,
+    chief_complaint: "Chest pain on walking",
+    day: "2026-11-20",
+    time: "09:10",
+    arrived_at: "2026-11-20T03:40:00Z",
+    started_at: "2026-11-20T03:50:00Z",
+    finished_at: "2026-11-20T04:00:00Z",
+    cancelled_at: null,
+    cancel_reason: "",
+    error_reason: "",
+    error_at: null,
+    error_by_name: null,
+    version: 3,
+    ...extra,
+  });
+  const VISITS = [
+    visit("v2", "ENC-2026-0000002"),
+    visit("v1", "ENC-2026-0000001", { status: "entered_in_error", status_label: "Entered in error", error_reason: "Wrong patient" }),
+  ];
+  const answer = (url: string, init?: RequestInit) =>
+    url.includes("/encounters/") && (init?.method ?? "GET") === "GET" ? json(VISITS) : undefined;
+
+  it("lists the visits newest first; one entered in error is struck through with its reason", async () => {
+    renderAt("/patients/p1?tab=visits", [...DESK, grant("encounters.view")], answer);
+    const table = await screen.findByRole("table", { name: "Visits" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows[0]).toHaveTextContent("ENC-2026-0000002");
+    expect(rows[0]).toHaveTextContent("Cardiology");
+    expect(rows[0]).toHaveTextContent("Ravi Kumar");
+    expect(rows[1]).toHaveTextContent("Entered in error (Wrong patient)");
+    expect(screen.queryByRole("button", { name: /^Entered in error/ })).not.toBeInTheDocument();
+  });
+
+  it("medical records mark a visit entered in error with a reason", async () => {
+    const fetchMock = renderAt("/patients/p1?tab=visits", [...RECORDS, grant("encounters.view"), grant("patients.records_correct")], answer);
+    fireEvent.click(await screen.findByRole("button", { name: "Entered in error: ENC-2026-0000002" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/Why/), { target: { value: "Wrong patient" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark entered in error" }));
+    await vi.waitFor(() =>
+      expect(sentTo(fetchMock, "/encounters/v2/entered-in-error/")).toEqual({ version: 3, reason: "Wrong patient" }),
+    );
+  });
+
+  it("has no Visits tab without the permission", async () => {
+    renderAt("/patients/p1?tab=visits", DESK);
+    expect(await screen.findByRole("tab", { name: "Overview", selected: true })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Visits" })).not.toBeInTheDocument();
+  });
+});
+
 describe("Restricted records (HIMS-PAT-006)", { timeout: 20_000 }, () => {
   afterEach(() => vi.restoreAllMocks());
 

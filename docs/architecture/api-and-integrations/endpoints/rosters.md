@@ -432,7 +432,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `GET /api/v1/rota/` |
 | Business purpose | One department's week: everyone posted there, their shifts and time away. |
 | Requirements | [HIMS-STAFF-012](../../../requirements/staff-and-rota.md#hims-staff-012), [HIMS-STAFF-015](../../../requirements/staff-and-rota.md#hims-staff-015) |
-| Actor / permission required | `rota.view` (See rotas: who works or is on call when, and who is away (not why)). System roles holding it: Organization administrator, HR / credentialing officer, Head of department (HOD), Basic staff access. Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `rota.view` (See rotas: who works or is on call when, and who is away (not why)). System roles holding it: Organization administrator, HR / credentialing officer, Head of department (HOD), Basic staff access, Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Facility or department: a grant at one facility or department is enough; rows outside it stay hidden (404) |
 | Request schema | No body; query: `department`, `start` |
 | Response schema | 200 `RotaWeek` |
@@ -460,7 +460,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `GET /api/v1/rota/now/` |
 | Business purpose | Who is on call and who is working right now, in the departments you may see. |
 | Requirements | [HIMS-STAFF-012](../../../requirements/staff-and-rota.md#hims-staff-012) |
-| Actor / permission required | `rota.view` (See rotas: who works or is on call when, and who is away (not why)). System roles holding it: Organization administrator, HR / credentialing officer, Head of department (HOD), Basic staff access. Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `rota.view` (See rotas: who works or is on call when, and who is away (not why)). System roles holding it: Organization administrator, HR / credentialing officer, Head of department (HOD), Basic staff access, Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Facility or department: a grant at one facility or department is enough; rows outside it stay hidden (404) |
 | Request schema | No body; query: `facility` |
 | Response schema | 200 `RotaNow` |
@@ -488,7 +488,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `GET /api/v1/shift-types/` |
 | Business purpose | List (shift types). Kinds of shift the hospital uses. Anyone who sees a rota sees them; a hospital-wide ``rota.manage`` grant adds and changes them (planned shifts keep their times). |
 | Requirements | [HIMS-STAFF-012](../../../requirements/staff-and-rota.md#hims-staff-012) |
-| Actor / permission required | `rota.view` (See rotas: who works or is on call when, and who is away (not why)). System roles holding it: Organization administrator, HR / credentialing officer, Head of department (HOD), Basic staff access. Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `rota.view` (See rotas: who works or is on call when, and who is away (not why)). System roles holding it: Organization administrator, HR / credentialing officer, Head of department (HOD), Basic staff access, Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Facility or department: a grant at one facility or department is enough; rows outside it stay hidden (404) |
 | Request schema | No body; query: `active` |
 | Response schema | 200 list of `ShiftType` |
@@ -656,7 +656,7 @@ Each endpoint in the spec 29.5 template. Shared rules (errors, idempotency, vers
 | Method and path | `GET /api/v1/staffing-requirements/` |
 | Business purpose | List (staffing requirements). The hospital's minimum people per shift. Seeing needs ``rota.view``, setting ``rota.manage``, both for the department. |
 | Requirements | [HIMS-STAFF-015](../../../requirements/staff-and-rota.md#hims-staff-015) |
-| Actor / permission required | `rota.view` (See rotas: who works or is on call when, and who is away (not why)). System roles holding it: Organization administrator, HR / credentialing officer, Head of department (HOD), Basic staff access. Privileged roles must have passed two-factor in this session |
+| Actor / permission required | `rota.view` (See rotas: who works or is on call when, and who is away (not why)). System roles holding it: Organization administrator, HR / credentialing officer, Head of department (HOD), Basic staff access, Doctor (consultant). Privileged roles must have passed two-factor in this session |
 | Customer / facility scope | Facility or department: a grant at one facility or department is enough; rows outside it stay hidden (404) |
 | Request schema | No body; query: `department` |
 | Response schema | 200 list of `StaffingRequirement` |

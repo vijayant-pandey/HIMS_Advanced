@@ -1,0 +1,23 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{# Reopen a visit or mark it entered in error, with the reason (HIMS-CLIN-001). #}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+  &rsaquo; <a href="{% url 'admin:encounters_encounter_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+  &rsaquo; <a href="{% url 'admin:encounters_encounter_change' encounter.pk %}">{{ encounter.number }}</a>
+  &rsaquo; {{ title }}
+</div>
+{% endblock %}
+{% block content %}
+<div id="content-main">
+  <h1>{{ title }}</h1>
+  <p>{{ encounter.number }}: {{ patient }}, {{ encounter.department.name }}, {{ encounter.get_status_display|lower }}.</p>
+  <p class="help">{{ help_text }}</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <input type="submit" value="{{ title }}">
+  </form>
+</div>
+{% endblock %}

@@ -102,6 +102,7 @@ function week(overrides: Record<string, unknown> = {}) {
     facility_name: "Main Hospital",
     start: MONDAY,
     days: DAYS,
+    today: localDate(),
     can_manage: true,
     can_close_facility: false,
     details: true,
@@ -160,6 +161,7 @@ const BOOKED = {
   seen_at: null,
   reminded_at: null,
   emails: [] as Record<string, unknown>[],
+  visit: null as Record<string, unknown> | null,
   version: 2,
 };
 
@@ -327,6 +329,17 @@ describe("Doctor schedules (HIMS-OPD-001)", () => {
     });
   });
 
+  it("starts on the facility's today, not the browser's (a day behind in another time zone)", async () => {
+    const facilityToday = addDays(localDate(), 1);
+    const fetchMock = renderPage(<DoctorSchedulesPage />, ["appointments.view", "schedules.manage"], {
+      "/doctor-schedules/week/": week({ today: facilityToday }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Add weekly session" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText(/^From/)).toHaveValue(facilityToday);
+    const asked = fetchMock.mock.calls.map(([url]) => String(url)).find((url) => url.includes("/doctor-schedules/week/"));
+    expect(asked).not.toContain("start="); // the server works out this week
+  });
   it("records a doctor away for part of a day and lists the sessions it takes off", async () => {
     const fetchMock = renderPage(<DoctorSchedulesPage />, ["appointments.view", "schedules.manage"], {
       "/doctor-schedules/week/": week({ start: NEXT_MONDAY, days: DAYS.map((d) => addDays(d, 7)) }),
@@ -591,6 +604,7 @@ describe("OPD queue (HIMS-OPD-003)", () => {
     day: TODAY,
     is_today: true,
     can_manage: true,
+    can_run_visits: false,
     doctors: [
       {
         staff_id: "st-ravi",
@@ -686,6 +700,35 @@ describe("OPD queue (HIMS-OPD-003)", () => {
       kind: "new",
       reason: "Fever",
     });
+  });
+
+  it("the doctor sees each patient's visit number, starts a visit and finishes one (HIMS-CLIN-001)", async () => {
+    const visit = (id: string, number: string, status: string, version: number) => ({
+      id,
+      number,
+      status,
+      status_label: status,
+      version,
+    });
+    const fetchMock = renderPage(<OpdQueuePage />, ["appointments.view", "encounters.view", "encounters.manage"], {
+      ...ROUTES,
+      "/appointments/queue/": {
+        ...QUEUE,
+        can_manage: false,
+        can_run_visits: true,
+        appointments: [
+          { ...QUEUE.appointments[0], visit: visit("v-1", "ENC-2026-0000001", "in_progress", 2) },
+          { ...QUEUE.appointments[1], visit: visit("v-2", "ENC-2026-0000002", "arrived", 1) },
+        ],
+      },
+    });
+    const table = await screen.findByRole("table", { name: "Patients of Ravi Kumar" });
+    expect(table).toHaveTextContent("ENC-2026-0000001");
+    expect(screen.queryByRole("button", { name: /^Call next/ })).not.toBeInTheDocument(); // the front desk's
+    fireEvent.click(screen.getByRole("button", { name: "Finish visit: Asha Kumar" }));
+    await vi.waitFor(() => expect(sent(fetchMock, "/encounters/v-1/finish/")).toEqual({ version: 2 }));
+    fireEvent.click(screen.getByRole("button", { name: "Start visit: Bina Rao" }));
+    await vi.waitFor(() => expect(sent(fetchMock, "/encounters/v-2/start/")).toEqual({ version: 1 }));
   });
 
   it("asks for today on the facility's clock, not the browser's", async () => {

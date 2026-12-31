@@ -13,6 +13,9 @@ else the next, else the last), and waits for its token like everyone else. The q
 seen) and **Seen**. Until outpatient visits exist (HIMS-CLIN-001), the front desk moves the queue;
 then the doctor's start and finish of the visit do.
 
+Each check-in (booked or walk-in) opens the patient's visit with its visit number, and Call next,
+Seen and Left keep the visit in step (HIMS-CLIN-001, `apps.encounters`).
+
 A booked patient not checked in when the session ends is marked "did not come" by a job every 15
 minutes (``mark_no_shows``; safe to run again: only booked appointments of ended sessions). The
 front desk may also mark it once the time has passed, undo it before the session ends, or check in
@@ -26,6 +29,7 @@ from django.db.models import Max
 from django.utils import timezone
 
 from apps.audit.services import AuditAction
+from apps.encounters import services as visits
 from apps.organizations.dates import hospital_timezone, hospital_today
 from apps.patients.models import Patient
 from common.concurrency import bump_version, lock_for_update
@@ -125,6 +129,7 @@ def check_in(*, actor, appointment_id, version: int, request=None) -> Appointmen
         request=request,
         metadata={"token": appointment.token_number, "late": before == "no_show"},
     )
+    visits.arrive(appointment, actor=actor, request=request)  # the visit number (HIMS-CLIN-001)
     return appointment
 
 
@@ -215,6 +220,7 @@ def walk_in(
         request=request,
         metadata={"token": appointment.token_number},
     )
+    visits.arrive(appointment, actor=actor, request=request)  # the visit number (HIMS-CLIN-001)
     return appointment
 
 
@@ -229,6 +235,7 @@ def _finish(appointment: Appointment, *, actor, request=None) -> None:
         actor=actor,
         request=request,
     )
+    visits.finished(appointment, actor=actor, request=request)
 
 
 @transaction.atomic
@@ -270,6 +277,7 @@ def call_next(*, actor, staff, department, request=None) -> dict:
             request=request,
             metadata={"token": waiting.token_number},
         )
+        visits.started(waiting, actor=actor, request=request)
     return {"called": waiting, "seen": seen}
 
 
@@ -303,6 +311,7 @@ def left_unseen(*, actor, appointment_id, version: int, note: str = "", request=
         request=request,
         reason=appointment.cancel_note,
     )
+    visits.cancelled(appointment, actor=actor, request=request)
     return appointment
 
 

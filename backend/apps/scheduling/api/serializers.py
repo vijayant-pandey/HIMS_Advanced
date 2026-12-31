@@ -262,6 +262,7 @@ class DepartmentWeekSerializer(serializers.Serializer):
     facility_name = serializers.CharField()
     start = serializers.DateField()
     days = serializers.ListField(child=serializers.DateField())
+    today = serializers.DateField(help_text="Today on the facility's clock (not the browser's)")
     doctors = WeekDoctorSerializer(many=True)
     exceptions = ScheduleExceptionSerializer(many=True)
     can_manage = serializers.BooleanField()
@@ -291,6 +292,18 @@ class AppointmentEmailSerializer(serializers.Serializer):
     at = serializers.DateTimeField(help_text="When it was sent, or recorded")
 
 
+class AppointmentVisitSerializer(serializers.Serializer):
+    """The appointment's visit, in short (HIMS-CLIN-001)."""
+
+    id = serializers.UUIDField()
+    number = serializers.CharField()
+    status = serializers.CharField(
+        help_text="arrived, in_progress, finished, cancelled, entered_in_error"
+    )
+    status_label = serializers.CharField(source="get_status_display")
+    version = serializers.IntegerField()
+
+
 class AppointmentSerializer(serializers.ModelSerializer):
     """An appointment. A restricted record's name and reason are shown only to people who may
     open restricted records (HIMS-PAT-006); its MRN is shown, as an exact MRN search does.
@@ -318,6 +331,9 @@ class AppointmentSerializer(serializers.ModelSerializer):
         source="booked_by.display_name", read_only=True, default=None, allow_null=True
     )
     emails = serializers.SerializerMethodField()
+    visit = serializers.SerializerMethodField(
+        help_text="The visit opened at check-in (HIMS-CLIN-001): id, number, status, version"
+    )
 
     class Meta:
         model = Appointment
@@ -358,6 +374,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
             "seen_at",
             "reminded_at",
             "emails",
+            "visit",
             "version",
         ]
         read_only_fields = fields
@@ -382,6 +399,11 @@ class AppointmentSerializer(serializers.ModelSerializer):
     def get_rescheduled_to_id(self, appointment):
         moved = getattr(appointment, "rescheduled_to", None)
         return moved.pk if moved else None
+
+    @extend_schema_field(AppointmentVisitSerializer(allow_null=True))
+    def get_visit(self, appointment):
+        visit = getattr(appointment, "encounter", None)
+        return AppointmentVisitSerializer(visit).data if visit is not None else None
 
     @extend_schema_field(AppointmentEmailSerializer(many=True))
     def get_emails(self, appointment):
@@ -499,3 +521,6 @@ class QueueSerializer(serializers.Serializer):
     doctors = DayDoctorSerializer(many=True, help_text="Doctors with a session or a patient")
     appointments = AppointmentSerializer(many=True, help_text="Waiting first, by token")
     can_manage = serializers.BooleanField(help_text="May check in, walk in and move the queue")
+    can_run_visits = serializers.BooleanField(
+        help_text="May start and finish visits here, as the doctor (HIMS-CLIN-001)"
+    )

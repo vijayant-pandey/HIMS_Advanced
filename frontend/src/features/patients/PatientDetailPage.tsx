@@ -4,6 +4,7 @@ import { Link as RouterLink, useNavigate, useParams, useSearchParams } from "rea
 
 import { ErrorAlert } from "../../components/ErrorAlert";
 import { useCurrentUser } from "../auth/api";
+import { PatientVisits } from "../encounters/PatientVisits";
 import { hasPermission } from "../auth/grants";
 import { usePatient } from "./api";
 import { ChartAlerts, ChartHeader } from "./ChartHeader";
@@ -12,13 +13,14 @@ import { PatientHistory } from "./PatientHistory";
 import { PatientOverview } from "./PatientOverview";
 import { EmergencyAccessBanner, RestrictedGate, RestrictionDialog } from "./RestrictedRecord";
 
-const TABS = ["overview", "demographics", "history"] as const;
+const TABS = ["overview", "visits", "demographics", "history"] as const;
 type ChartTab = (typeof TABS)[number];
 
 /**
  * The patient chart (HIMS-PAT-005; spec 15.3, P0 part 01 section 7): the header stays in view on
- * every tab; Overview, Demographics (HIMS-PAT-001's record) and, for medical records, History.
- * Visits, Notes and Vitals tabs come with the visit record (HIMS-CLIN-001, -002, -005). The tab
+ * every tab; Overview, Visits (HIMS-CLIN-001: the outpatient visits with their numbers), Demographics
+ * (HIMS-PAT-001's record) and, for medical records, History. Notes and Vitals tabs come with the visit's
+ * clinical record (HIMS-CLIN-002, -005). The tab
  * is in the address (`?tab=`), never anything about the patient.
  *
  * A restricted record (HIMS-PAT-006) that the reader may not open shows the emergency access
@@ -33,13 +35,15 @@ export function PatientDetailPage() {
   // Hints only: the API checks every permission.
   const canChange = hasPermission(user, "patients.register") && patient?.status === "active";
   const canSeeHistory = hasPermission(user, "patients.history");
+  const canSeeVisits = hasPermission(user, "encounters.view"); // HIMS-CLIN-001
   const canRestrict = hasPermission(user, "patients.restricted") && patient?.status === "active";
   // Book: the Appointments page with this patient chosen (HIMS-OPD-002).
   const canBook = hasPermission(user, "appointments.manage") && patient?.status === "active";
   const navigate = useNavigate();
   const us = user?.organization?.country === "US";
   const asked = params.get("tab") as ChartTab | null;
-  const tab: ChartTab = asked && TABS.includes(asked) && (asked !== "history" || canSeeHistory) ? asked : "overview";
+  const allowed = (name: ChartTab) => (name !== "history" || canSeeHistory) && (name !== "visits" || canSeeVisits);
+  const tab: ChartTab = asked && TABS.includes(asked) && allowed(asked) ? asked : "overview";
 
   if (isPending) return <LinearProgress />;
   if (id && error?.code === "RESTRICTED_RECORD") {
@@ -100,10 +104,12 @@ export function PatientDetailPage() {
         aria-label="Chart sections"
       >
         <Tab value="overview" label="Overview" />
+        {canSeeVisits && <Tab value="visits" label="Visits" />}
         <Tab value="demographics" label="Demographics" />
         {canSeeHistory && <Tab value="history" label="History" />}
       </Tabs>
       {tab === "overview" && <PatientOverview patient={patient} />}
+      {tab === "visits" && <PatientVisits patientId={patient.id} />}
       {tab === "demographics" && <PatientDemographics patient={patient} canChange={canChange} us={us} />}
       {tab === "history" && <PatientHistory patientId={patient.id} />}
       {restricting && <RestrictionDialog patient={patient} onClose={() => setRestricting(false)} />}

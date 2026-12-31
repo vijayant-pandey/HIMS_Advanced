@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 from apps.audit import catalog as audit_catalog
 from apps.facilities.models import Facility
-from apps.organizations.dates import hospital_today
+from apps.organizations.dates import hospital_time, hospital_today
 
 from .. import chart, demographics, restricted
 from ..models import (
@@ -25,8 +25,25 @@ def _name(user) -> str | None:
 # --- Reading ------------------------------------------------------------------------------------
 
 
+class PatientLastVisitSerializer(serializers.Serializer):
+    day = serializers.DateField()
+    department_name = serializers.CharField()
+
+
+class _WithLastVisits(serializers.ListSerializer):
+    """The page's last visits in one query (HIMS-CLIN-001), whatever its size."""
+
+    def to_representation(self, data):
+        from apps.encounters.selectors import last_visits
+
+        rows = list(data.all() if hasattr(data, "all") else data)
+        self.child.context["last_visits"] = last_visits(p.pk for p in rows)
+        return super().to_representation(rows)
+
+
 class PatientListSerializer(serializers.ModelSerializer):
-    """The short list (P0 part 01 §2, minimum necessary): no address, ID numbers or full phone."""
+    """The short list (P0 part 01 §2, minimum necessary): no address, ID numbers or full phone;
+    the last visit's day and department (HIMS-CLIN-001)."""
 
     name = serializers.CharField(source="full_name", read_only=True)
     age = serializers.SerializerMethodField()
@@ -41,9 +58,13 @@ class PatientListSerializer(serializers.ModelSerializer):
         help_text="A restricted record you may not open (HIMS-PAT-006): found by its exact MRN "
         "only, with nothing about the patient; open it with emergency access"
     )
+    last_visit = serializers.SerializerMethodField(
+        help_text="The last outpatient visit: its day and department (none yet: null)"
+    )
 
     class Meta:
         model = Patient
+        list_serializer_class = _WithLastVisits
         fields = [
             "id",
             "mrn",
@@ -60,15 +81,16 @@ class PatientListSerializer(serializers.ModelSerializer):
             "registered_facility_name",
             "created_at",
             "matched_on",
+            "last_visit",
         ]
         read_only_fields = fields
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
         if data["hidden"]:
-            # Only that a restricted record has this MRN: no name, age, sex or phone.
+            # Only that a restricted record has this MRN: no name, age, sex, phone or visit.
             data.update(name="", sex=Sex.UNKNOWN, age="", birth_date_estimated=False)
-            data.update(phone_last4="", is_unknown=False)
+            data.update(phone_last4="", is_unknown=False, last_visit=None)
         return data
 
     def get_hidden(self, obj) -> bool:
@@ -83,6 +105,14 @@ class PatientListSerializer(serializers.ModelSerializer):
 
     def get_matched_on(self, obj) -> str | None:
         return self.context.get("matched_on")
+
+    @extend_schema_field(PatientLastVisitSerializer(allow_null=True))
+    def get_last_visit(self, obj):
+        visit = self.context.get("last_visits", {}).get(obj.pk)
+        if visit is None:
+            return None
+        day = hospital_time(visit.arrived_at, visit.facility).date()
+        return {"day": day, "department_name": visit.department.name}
 
 
 class PatientSearchQuerySerializer(serializers.Serializer):

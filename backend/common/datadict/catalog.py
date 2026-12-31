@@ -76,6 +76,12 @@ DOMAINS: dict[str, dict] = {
         "the front desk and OPD schedulers book; HIMS-OPD-001, HIMS-OPD-002)",
         "docs": ["scheduling.md", "../../p0/phase-2-patients/02-database-design.md"],
     },
+    "encounters": {
+        "name": "Outpatient visits",
+        "owner": "Clinical domain (the front desk opens visits at check-in; doctors start and "
+        "finish them; medical records correct them; HIMS-CLIN-001)",
+        "docs": ["encounters.md", "../../p0/phase-2-patients/02-database-design.md"],
+    },
     "audit": {
         "name": "Audit log and tamper evidence",
         "owner": "Audit domain (separate security boundary)",
@@ -217,6 +223,11 @@ LIFECYCLE: dict[str, str] = {
     "walk-in starts checked in. A moved appointment is cancelled as moved and links to the new "
     "one. Kept with the patient's record (retention decision pending with the clinical records, "
     "🔒 LEGAL) (HIMS-OPD-002, HIMS-OPD-003).",
+    "encounters": "Never deleted; opened at check-in (arrived) with its visit number -> with the "
+    "doctor -> finished, reopened the same day with a reason; cancelled when the patient left "
+    "before being seen; entered in error by medical records with a reason (kept, struck through). "
+    "Kept with the patient's clinical record (retention decision pending, 🔒 LEGAL) "
+    "(HIMS-CLIN-001).",
     "leave_requests": "Never deleted; requested -> approved, refused or cancelled, each with who "
     "and when. Retention period: decision pending with the other HR records (🔒 LEGAL).",
     "audit_events": "Append-only: a database trigger refuses changes and deletes. Retention and "

@@ -605,3 +605,24 @@ exist yet, so until HIMS-CLIN-001 the front desk moves the queue (decisions log 
 a **restricted** record's patient needs the right to open it, like booking; moving the queue does
 not (it shows nothing more). The hospital's job marks patients who did not come with no person
 (system). Decisions log rows 45–48.
+
+## Update 2026-12-31: outpatient visits and the Doctor role (HIMS-CLIN-001)
+
+| Permission | Who holds it | What it allows | Two-factor |
+|---|---|---|---|
+| `encounters.view` (new) | **Receptionist / front desk**, **Doctor** (new), **Medical records officer**, **Head of department (HOD)**, Organization administrator | See patients' outpatient visits: visit number, when, department, doctor, status and the short reason (no clinical notes): the chart's **Visits** tab, the OPD queue's Visit column | No |
+| `encounters.manage` (new) | **Doctor** (new) | Run a visit as the doctor: **start** it (the patient is with the doctor), **finish** it, **reopen** a finished one the same day with a reason | No |
+| `patients.records_correct` | Medical records officer (as before) | Now also: mark a visit **entered in error**, with a reason | ★ (as before) |
+
+**New system role: Doctor (consultant)** (P0 part 04), assigned at department scope (several
+departments allowed): facilities and departments (view), rota (view), patients (search, open,
+register a new walk-in), appointments (view: the department's appointments and OPD queue), visits
+(view, run) and emergency access (★, so doctors use two-factor sign-in). Clinical recording
+(vitals, diagnoses, notes) is added with HIMS-CLIN-002 to -005 after clinical governance confirms the
+matrix in section 8.
+
+The **organization administrator** sees visits but does not hold `encounters.manage` (administrators
+run the hospital, they do not see patients; P0 part 04). The front desk still moves the OPD queue
+(Call next, Seen, Left), which now also starts, finishes and cancels the visit (ADR-042). The
+software supplier's support account never holds either visit permission (patient data). Decisions
+log rows 53–56.

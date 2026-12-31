@@ -43,6 +43,7 @@ test("the front desk checks in a walk-in, calls her in to the doctor and marks h
   const leela = table.getByRole("row").filter({ hasText: "Leela Kumari" });
   await expect(leela).toContainText("Walk-in");
   await expect(leela).toContainText(/Waiting \d+ min/);
+  await expect(leela).toContainText(/ENC-\d{4}-\d{7}/); // her visit, opened at check-in (HIMS-CLIN-001)
   await expect(queue).toContainText("Waiting 1");
   await expectAccessible(page, "OPD queue");
 

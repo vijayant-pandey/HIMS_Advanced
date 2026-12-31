@@ -125,6 +125,9 @@ def department_week(department, start: date, *, details: bool) -> dict:
         "facility_name": department.facility.name,
         "start": start,
         "days": days,
+        # The screen's "today" (first day of a new session, earliest day allowed): the facility's,
+        # not the browser's, which may be a day behind in another time zone (CI runs in UTC).
+        "today": hospital_today(department.facility),
         "doctors": rows,
         "exceptions": list(exceptions),
     }
@@ -167,7 +170,7 @@ def my_week(staff: StaffMember, start: date) -> dict:
 
 def appointment_queryset():
     return Appointment.objects.select_related(
-        "patient", "staff", "department", "facility", "booked_by", "rescheduled_to"
+        "patient", "staff", "department", "facility", "booked_by", "rescheduled_to", "encounter"
     )
 
 

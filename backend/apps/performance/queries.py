@@ -65,6 +65,7 @@ _TABLE_AREAS = {
     "doctor_schedules": OPD,
     "schedule_exceptions": OPD,
     "appointments": OPD,
+    "encounters": OPD,
 }
 
 
@@ -123,6 +124,7 @@ def pick_samples() -> dict:
     plans are the ones real searches get. Falls back to random ids on an empty database."""
     from apps.audit.models import AuditEvent
     from apps.beds.models import Bed
+    from apps.encounters.models import Encounter
     from apps.identity.models import User, UserSession
     from apps.organizations.dates import hospital_today
     from apps.rosters.models import Shift
@@ -156,7 +158,13 @@ def pick_samples() -> dict:
         "pk",
         "facility_id",
     )
+    visit_number, visit_organization_id, visit_patient_id = first(
+        Encounter.objects.order_by(), "number", "organization_id", "patient_id"
+    )
     return {
+        "visit_number": visit_number or "ENC-NONE",
+        "visit_organization_id": visit_organization_id or uuid.uuid4(),
+        "visit_patient_id": visit_patient_id or uuid.uuid4(),
         "now": now,
         "today": hospital_today(),  # the hospital's calendar day, not the server's
         "user_id": user_id or uuid.uuid4(),
@@ -450,6 +458,47 @@ def _appointment_emails(samples):
         related_id__in=[str(samples["booked_id"])],
         template__in=list(LABELS),
     ).order_by("created_at")
+
+
+def _patient_visits(samples):
+    """The chart's Visits tab: one patient's visits, newest first (HIMS-CLIN-001)."""
+    from apps.encounters.models import Encounter
+
+    return Encounter.objects.filter(patient_id=samples["visit_patient_id"]).order_by("-arrived_at")[
+        :200
+    ]
+
+
+def _last_visits(samples):
+    """The patient list's and search results' last visit, for a page of patients (HIMS-CLIN-001;
+    ``apps.encounters.selectors.last_visits``)."""
+    from apps.encounters.models import Encounter
+    from apps.encounters.selectors import HELD
+
+    return (
+        Encounter.objects.filter(
+            patient_id__in=[samples["visit_patient_id"], samples["booked_patient_id"]],
+            status__in=HELD,
+        )
+        .order_by("patient_id", "-arrived_at")
+        .distinct("patient_id")
+    )
+
+
+def _visit_by_number(samples):
+    """The console's search by visit number, naming the hospital (HIMS-CLIN-001)."""
+    from apps.encounters.models import Encounter
+
+    return Encounter.objects.filter(
+        organization_id=samples["visit_organization_id"], number=samples["visit_number"]
+    )
+
+
+def _visits_newest(samples):
+    """The console's list of visits, newest first (Django adds the id)."""
+    from apps.encounters.models import Encounter
+
+    return Encounter.objects.order_by("-arrived_at", "-id")[:100]
 
 
 def _opd_next_token(samples):
@@ -777,6 +826,9 @@ QUERIES: tuple[QueryCheck, ...] = (
         "doctor_schedules",
         ("doctor_schedule_staff_idx", "doctor_schedule_no_overlap"),
         _opd_doctor,
+        # The staff foreign key's own index ties with them on a few rows (all start with the
+        # doctor); seen once each check started with clean settings (HIMS-CLIN-001).
+        also=("doctor_schedules_staff_id_",),
     ),
     QueryCheck(
         "opd_doctor_away",
@@ -784,6 +836,9 @@ QUERIES: tuple[QueryCheck, ...] = (
         "schedule_exceptions",
         ("schedule_exception_staff_idx",),
         _opd_away,
+        # On a few rows the staff foreign key's own index ties with it (both start with the doctor);
+        # seen once the index check stopped leaving bitmap scans off (HIMS-CLIN-001).
+        also=("schedule_exceptions_staff_id_",),
     ),
     QueryCheck(
         "opd_holidays",
@@ -791,6 +846,8 @@ QUERIES: tuple[QueryCheck, ...] = (
         "schedule_exceptions",
         ("schedule_exception_fac_idx",),
         _opd_holidays,
+        # The facility foreign key's own index ties with it on a few rows (both start with it).
+        also=("schedule_exceptions_facility_id_",),
     ),
     QueryCheck(
         "opd_bookings",
@@ -855,6 +912,40 @@ QUERIES: tuple[QueryCheck, ...] = (
         "appointments",
         ("appointment_start_idx",),
         _appointments_newest,
+    ),
+    QueryCheck(
+        "patient_visits",
+        "Visits: one patient's visits, newest first (chart Visits tab)",
+        "encounters",
+        ("encounter_patient_idx",),
+        _patient_visits,
+        # On a few rows the newest-first index gives the order at once; the time budget catches it
+        # at volume (as HIMS-DATA-003's newest-first indexes).
+        also=("encounter_arrived_idx",),
+    ),
+    QueryCheck(
+        "last_visits",
+        "Visits: a page of patients' last visit (patient list and search results)",
+        "encounters",
+        ("encounter_patient_idx",),
+        _last_visits,
+    ),
+    QueryCheck(
+        "visit_by_number",
+        "Visits: one visit by its number (console search)",
+        "encounters",
+        ("encounter_number_unique",),
+        _visit_by_number,
+        # On a few rows, the list's order or the hospital's own foreign-key index (as above); at
+        # volume the unique index's one-row estimate wins, and the time budget catches it if not.
+        also=("encounter_arrived_idx", "encounters_organization_id_"),
+    ),
+    QueryCheck(
+        "visits_newest",
+        "Visits: every visit, newest first (console list)",
+        "encounters",
+        ("encounter_arrived_idx",),
+        _visits_newest,
     ),
     QueryCheck(
         "bed_board",
