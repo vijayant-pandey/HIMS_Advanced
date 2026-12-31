@@ -70,6 +70,7 @@ erDiagram
     doctor_schedules
     schedule_exceptions
     appointments
+    encounters
     audit_events
     audit_chain_entries
     audit_integrity_checks
@@ -273,6 +274,14 @@ erDiagram
     users |o--o{ appointments : "booked_by_id"
     users |o--o{ appointments : "cancelled_by_id"
     users |o--o{ appointments : "checked_in_by_id"
+    organizations ||--o{ encounters : "organization_id"
+    patients ||--o{ encounters : "patient_id"
+    facilities ||--o{ encounters : "facility_id"
+    departments ||--o{ encounters : "department_id"
+    staff_members ||--o{ encounters : "attending_id"
+    appointments |o--o| encounters : "appointment_id"
+    users |o--o{ encounters : "error_by_id"
+    users |o--o{ encounters : "created_by_id"
     audit_events ||--o| audit_chain_entries : "event_id"
     users |o--o{ compliance_requirements : "reviewed_by_id"
     users |o--o{ compliance_risks : "updated_by_id"
@@ -1502,6 +1511,54 @@ erDiagram
 ```
 
 Tables from other domains are shown without columns: `departments`, `facilities`, `organizations`, `patients`, `staff_members`, `users`.
+
+## Outpatient visits (logical)
+
+```mermaid
+erDiagram
+    encounters {
+        uuid id PK
+        timestamptz created_at
+        timestamptz updated_at
+        integer version
+        uuid organization_id FK
+        uuid patient_id FK
+        uuid facility_id FK
+        uuid department_id FK
+        uuid attending_id FK
+        uuid appointment_id FK, UK
+        varchar number
+        varchar kind
+        varchar status
+        varchar chief_complaint
+        timestamptz arrived_at
+        timestamptz started_at
+        timestamptz finished_at
+        timestamptz cancelled_at
+        varchar cancel_reason
+        text error_reason
+        timestamptz error_at
+        uuid error_by_id FK
+        uuid created_by_id FK
+    }
+    appointments
+    departments
+    facilities
+    organizations
+    patients
+    staff_members
+    users
+    organizations ||--o{ encounters : "organization_id"
+    patients ||--o{ encounters : "patient_id"
+    facilities ||--o{ encounters : "facility_id"
+    departments ||--o{ encounters : "department_id"
+    staff_members ||--o{ encounters : "attending_id"
+    appointments |o--o| encounters : "appointment_id"
+    users |o--o{ encounters : "error_by_id"
+    users |o--o{ encounters : "created_by_id"
+```
+
+Tables from other domains are shown without columns: `appointments`, `departments`, `facilities`, `organizations`, `patients`, `staff_members`, `users`.
 
 ## Audit log and tamper evidence (logical)
 

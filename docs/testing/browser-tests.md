@@ -82,6 +82,12 @@ the To move list that the doctor cannot come (once), moves her to another day, w
 new time; the administrator's message log shows her address masked) the India run finishes with
 `61 passed`. It uses the days after next week, so it passes at any hour CI runs.
 
+**Update 2026-12-31:** with the visits test (`11-visits.spec.ts`, HIMS-CLIN-001: the walk-in of test 09
+opened a numbered visit; the front desk sees it on the chart's Visits tab and the last visit in the
+patient list) and the queue's visit number in test 09, the India run finishes with `62 passed`. The
+run was also checked with the browser a day behind the hospital (as in CI late in the evening UTC):
+the Doctor schedules screen now takes "today" from the server.
+
 ```
 npm run e2e:us
 ```

@@ -24,6 +24,7 @@ import { localDate } from "../../components/dates";
 import { ErrorAlert } from "../../components/ErrorAlert";
 import { FormDialog } from "../../components/FormDialog";
 import { addDays, formatDay } from "../rosters/labels";
+import { useVisitStep } from "../encounters/api";
 import { useAllDepartments } from "../staff/api";
 import { PatientFinder, type PickedPatient, patientText } from "./AppointmentsPage";
 import { useCallNext, useLeftUnseen, useOpdQueue, useQueueStep, useWalkIn } from "./api";
@@ -91,6 +92,8 @@ export function OpdQueuePage() {
   const data = queue.data;
   const shown = date || data?.day || "";
   const canManage = !!data?.can_manage && !!data?.is_today;
+  // Doctors start and finish visits (HIMS-CLIN-001); the front desk's Call next and Seen do the same.
+  const canRunVisits = !!data?.can_run_visits && !!data?.is_today;
 
   return (
     <Stack spacing={2}>
@@ -149,6 +152,7 @@ export function OpdQueuePage() {
           now={queue.dataUpdatedAt}
           doctor={doctor}
           canManage={canManage}
+          canRunVisits={canRunVisits}
           onWalkIn={() => setWalkingIn(doctor)}
           onProblem={setProblem}
         />
@@ -163,6 +167,7 @@ function DoctorQueue({
   now,
   doctor,
   canManage,
+  canRunVisits,
   onWalkIn,
   onProblem,
 }: {
@@ -171,6 +176,7 @@ function DoctorQueue({
   now: number;
   doctor: DayDoctor;
   canManage: boolean;
+  canRunVisits: boolean;
   onWalkIn: () => void;
   onProblem: (error: ApiError | null) => void;
 }) {
@@ -223,7 +229,8 @@ function DoctorQueue({
               <TableCell>Patient</TableCell>
               <TableCell>Booked for</TableCell>
               <TableCell>Status</TableCell>
-              {canManage && <TableCell />}
+              <TableCell>Visit</TableCell>
+              {(canManage || canRunVisits) && <TableCell />}
             </TableRow>
           </TableHead>
           <TableBody>
@@ -236,16 +243,20 @@ function DoctorQueue({
                 </TableCell>
                 <TableCell>{item.source === "walk_in" ? "Walk-in" : item.time}</TableCell>
                 <TableCell>{statusText(item, now)}</TableCell>
-                {canManage && (
+                <TableCell>{item.visit?.number ?? "—"}</TableCell>
+                {(canManage || canRunVisits) && (
                   <TableCell>
-                    <RowActions item={item} now={now} onProblem={onProblem} />
+                    <Stack direction="row" spacing={0.5}>
+                      {canManage && <RowActions item={item} now={now} onProblem={onProblem} />}
+                      {canRunVisits && <VisitActions item={item} onProblem={onProblem} />}
+                    </Stack>
                   </TableCell>
                 )}
               </TableRow>
             ))}
             {rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5}>No patients on this day.</TableCell>
+                <TableCell colSpan={6}>No patients on this day.</TableCell>
               </TableRow>
             )}
           </TableBody>
@@ -312,6 +323,32 @@ function RowActions({
         </Button>
       )}
     </Stack>
+  );
+}
+
+/** The doctor starts a waiting patient's visit and finishes it (HIMS-CLIN-001). */
+function VisitActions({ item, onProblem }: { item: Appointment; onProblem: (error: ApiError | null) => void }) {
+  const visit = item.visit;
+  const start = useVisitStep(visit?.id ?? "", "start");
+  const finish = useVisitStep(visit?.id ?? "", "finish");
+  if (!visit) return null;
+  const run = (mutation: typeof start) => () => {
+    onProblem(null);
+    mutation.mutate({ version: visit.version }, { onError: onProblem });
+  };
+  return (
+    <>
+      {visit.status === "arrived" && item.status === "checked_in" && (
+        <Button size="small" variant="outlined" onClick={run(start)} disabled={start.isPending}>
+          Start visit: {item.patient_name}
+        </Button>
+      )}
+      {visit.status === "in_progress" && (
+        <Button size="small" variant="outlined" onClick={run(finish)} disabled={finish.isPending}>
+          Finish visit: {item.patient_name}
+        </Button>
+      )}
+    </>
   );
 }
 

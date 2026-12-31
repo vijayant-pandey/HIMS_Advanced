@@ -99,6 +99,7 @@ quickly. Real hospitals always require it.
 | Appointments (2026-11-15, HIMS-OPD-002) | Per branch, booked by its front desk: in the cardiologist's first session with free slots in the next two weeks, up to four patients (new and follow-up, short reasons), one more over the slots, one moved to a later slot (linked to the old one), one cancelled at the patient's request; an obstetrics patient whose doctor is then called away for that day, so the Appointments page shows them under To move. Restricted and unknown patients are never booked by the demo |
 | OPD queue (2026-11-15, HIMS-OPD-003) | Per branch, today (the day the demo is built): a doctor's session today (an extra session "Demo OPD queue", 08:00–20:00, when no doctor works that day); four patients booked into its first slots, three checked in out of slot order (tokens 1–3) by the front desk and a walk-in (token 4); token 1 seen, token 2 with the doctor, tokens 3 and 4 waiting; the fourth booked patient still to come, or marked did not come when the rebuild runs after their time; the no-show job run once |
 | Appointment emails (2026-12-22, HIMS-OPD-004) | Per branch: the patients the appointment examples book get an invented email address on `patients.demo.test` (a reserved domain: nothing is delivered) and agree to email at the front desk, except the first one, who says no; every booking, move and cancellation then emails the patient (or records why not: "said no to email"); the reminders of the branch's first booked day are sent at once (as the job sends them the day before from 10:00); the obstetrics patient on To move is told the doctor cannot come. While the demo is built, the emails are kept in memory (not printed); they show as sent under **Messages** |
+| Outpatient visits (2026-12-31, HIMS-CLIN-001) | Per branch: each of today's checked-in patients (the OPD queue example) has a visit with its number; three patients seen by the cardiologist one, two and three weeks ago (finished visits); in the first branch medical records (`records@`) marked one entered in error ("Opened for the wrong patient"); the head of cardiology (`hod.<branch>@`) also holds the **Doctor** role |
 | Audit log | Everything above, recorded as it was made |
 
 ## Patients and later phases
@@ -200,3 +201,12 @@ gets the consents and a fresh set of emailed appointments with
 `python manage.py add_demo_appointment_emails` (on Render + Neon: `--hosted-development`;
 [Render + Neon section 8](../workflows/render-neon-hosting.md)). How it works:
 [appointment emails](../workflows/appointment-emails.md).
+
+**Update 2026-12-31 (HIMS-CLIN-001, outpatient visits):** each branch has the visits in the table above.
+Open a patient's chart → **Visits** (as `frontdesk.<branch>@` or `records@`; medical records also mark
+a visit entered in error), look at the **Last visit** column on **Patients**, and the **Visit** column on the
+**OPD queue**. As `hod.<branch>@` (Cardiology, on a day with a session) press **Start visit** and **Finish
+visit**. **After this merge, build the demo hospitals again with `--reset`.** A hospital filled earlier
+(such as the hosted Development hospital) gets them with `python manage.py add_demo_visits` (on Render +
+Neon: `--hosted-development`; [Render + Neon section 8](../workflows/render-neon-hosting.md)). How it
+works: [outpatient visits](../workflows/outpatient-visits.md).

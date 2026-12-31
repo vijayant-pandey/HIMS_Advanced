@@ -309,3 +309,26 @@ asked about email (running it twice is harmless) and one without doctors' sessio
 Render, look at **Appointments** as the front desk (`frontdesk.<branch>@`, the column **Email to the
 patient**) and **Messages** as the administrator. How it works:
 [appointment emails](appointment-emails.md).
+
+**Update 2026-12-31 (HIMS-CLIN-001, outpatient visits):** after the merge has deployed and `migrate`
+has run on Neon, the hosted hospital gets its demo visits with one more command, from the HIMS folder
+(CMD window 2):
+
+```
+cd backend
+.venv\Scripts\activate.bat
+set HIMS_ENV_FILE=.env.hosted-dev
+set DJANGO_SETTINGS_MODULE=config.settings.production
+python manage.py add_demo_visits --hosted-development
+set DJANGO_SETTINGS_MODULE=
+set HIMS_ENV_FILE=
+deactivate
+cd ..
+```
+
+It ends with "Added the outpatient visits", the heads of cardiology given the Doctor role and a line per
+branch (three earlier visits, one entered in error in the first branch), and, when today has no OPD
+queue yet, today's queue, whose check-ins open visits with their numbers. It refuses a hospital that
+already has earlier visits (running it twice is harmless). On Render, look at a patient's chart
+(**Visits** tab), the **Patients** list (**Last visit**) and the **OPD queue** (**Visit** column). How it
+works: [outpatient visits](outpatient-visits.md).

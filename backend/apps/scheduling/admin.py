@@ -21,7 +21,9 @@ from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
+from django.utils.html import format_html
 
+from apps.encounters.models import Encounter
 from apps.facilities.models import Department
 from apps.notifications.services import shown_recipients
 from apps.organizations.dates import hospital_time, hospital_timezone, hospital_today
@@ -549,6 +551,7 @@ class AppointmentAdmin(LargeTableAdminMixin, HimsModelAdmin):
         "seen_at",
         "reminded_at",
         "emails_shown",
+        "visit_shown",
         "version",
     )
 
@@ -835,6 +838,16 @@ class AppointmentAdmin(LargeTableAdminMixin, HimsModelAdmin):
             raise PermissionDenied
         for appointment in queryset.select_related("patient"):
             self._tell(request, appointment)
+
+    @admin.display(description="Visit")
+    def visit_shown(self, obj):
+        visit = Encounter.objects.filter(appointment=obj).first()
+        if visit is None:
+            return "-"
+        url = reverse("admin:encounters_encounter_change", args=[visit.pk])
+        return format_html(
+            '<a href="{}">{}</a> ({})', url, visit.number, visit.get_status_display()
+        )
 
     @admin.display(description="Emails to the patient")
     def emails_shown(self, obj):

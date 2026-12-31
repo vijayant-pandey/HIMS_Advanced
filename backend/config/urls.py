@@ -12,6 +12,7 @@ api_v1 = [
     path("", include("apps.equipment.api.urls")),
     path("", include("apps.patients.api.urls")),
     path("", include("apps.scheduling.api.urls")),
+    path("", include("apps.encounters.api.urls")),
     path("", include("apps.numbering.api.urls")),
     path("", include("apps.features.api.urls")),
     path("", include("apps.access_control.api.urls")),

@@ -62,7 +62,17 @@ def _explain_without_full_reads(sql: str, params, *, bitmaps: bool = True) -> di
             cursor.execute("SET LOCAL enable_seqscan = off")
             if not bitmaps:
                 cursor.execute("SET LOCAL enable_bitmapscan = off")
-        return _explain(sql, params, analyze=False)
+        try:
+            return _explain(sql, params, analyze=False)
+        finally:
+            # SET LOCAL lasts until the whole transaction ends, not this savepoint: inside a larger
+            # one (the demo seed, the tests) every later query was checked with full reads (and,
+            # since HIMS-DATA-005, bitmap scans) ruled out, so a result depended on the queries
+            # before it; the trigram name search, which only a bitmap can serve, then failed
+            # (found with HIMS-CLIN-001). Each check now starts as it does in production.
+            with connection.cursor() as cursor:
+                cursor.execute("RESET enable_seqscan")
+                cursor.execute("RESET enable_bitmapscan")
 
 
 def _forced(check: QueryCheck, sql: str, params) -> dict:

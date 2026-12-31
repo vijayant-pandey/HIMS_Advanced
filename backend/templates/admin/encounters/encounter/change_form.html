@@ -1,0 +1,11 @@
+{% extends "admin/change_form.html" %}
+{# A finished visit is reopened, and any visit marked entered in error, on their own page with the reason (HIMS-CLIN-001). #}
+{% block object-tools-items %}
+  {% if original and original.status == "finished" %}
+  <li><a href="{% url 'admin:encounters_encounter_reopen' original.pk %}">Reopen</a></li>
+  {% endif %}
+  {% if original and original.status != "entered_in_error" %}
+  <li><a href="{% url 'admin:encounters_encounter_error' original.pk %}">Mark entered in error</a></li>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

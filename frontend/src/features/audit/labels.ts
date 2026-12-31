@@ -35,6 +35,7 @@ export const CATEGORIES: { value: string; label: string }[] = [
   { value: "patient", label: "Patients" },
   { value: "schedule", label: "Doctor schedules (OPD)" },
   { value: "appointment", label: "Appointments (OPD)" },
+  { value: "encounter", label: "Outpatient visits" },
 ];
 
 export function who(event: AuditEvent): string {

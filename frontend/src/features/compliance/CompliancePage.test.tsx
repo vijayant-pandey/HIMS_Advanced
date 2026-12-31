@@ -202,7 +202,8 @@ const MANAGE = ["compliance.view", "compliance.manage"];
 const sent = (fetchMock: ReturnType<typeof renderIt>, method: string, ending: string) =>
   fetchMock.mock.calls.find(([url, init]) => init?.method === method && String(url).endsWith(ending));
 
-describe("CompliancePage (HIMS-COMP)", () => {
+// A long page with several forms: over 5 s when the whole suite runs at once (HIMS-CLIN-001's run).
+describe("CompliancePage (HIMS-COMP)", { timeout: 20_000 }, () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("shows the summary, warns about overdue notices and updates a requirement", async () => {

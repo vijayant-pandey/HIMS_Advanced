@@ -26,6 +26,11 @@ The database refuses one token number twice for a doctor's day (`appointment_one
 appointment checked in without a token; its queries are in the volume check and its rules in the
 invariants test.
 
+**2026-12-31 (HIMS-CLIN-001):** the first slice 2C table, encounters: each check-in opens an
+outpatient visit with its visit number ([outpatient visits](encounters.md)). The database refuses a
+visit number twice and a status without its times; its four queries are in the volume check and its
+rules in their own invariants test.
+
 **Start here:**
 
 | Document | What it holds | Kept up to date by |
@@ -33,7 +38,7 @@ invariants test.
 | [data-dictionary.md](data-dictionary.md) | Every table and column: type, empty allowed, default, allowed values, who sets it, sensitivity, meaning; keys, constraints, indexes, lifecycle and owner per table | **Generated** from the models (`python manage.py data_dictionary`); CI fails when it is stale |
 | [erd.md](erd.md) | ERDs: all tables with relationships, and one diagram per domain with columns | **Generated** (same command) |
 | This page | The rules behind the tables: ownership, classification and access, lifecycle, transactions, history, migrations, catalogs, data flows, test data | By hand, with each change |
-| Domain designs | [Facilities and departments](facilities-and-departments.md) · [Locations and beds](locations-and-beds.md) · [Numbering](numbering-schemes.md) · [Access reviews](access-reviews.md) · [Cover arrangements](cover-arrangements.md) · [Rotas and leave](rotas-and-leave.md) · [Audit integrity](audit-integrity.md) | By hand, per feature · [Patients](patients.md) (Phase 2, HIMS-PAT-001) · [Patients/MPI review](patients-mpi-review.md) (HIMS-DATA-003) · [Doctor schedules](scheduling.md) (HIMS-OPD-001) · [Appointments](scheduling.md#part-2-appointments-hims-opd-002) (HIMS-OPD-002) · [OPD queue](scheduling.md#part-3-the-opd-queue-hims-opd-003) (HIMS-OPD-003) |
+| Domain designs | [Facilities and departments](facilities-and-departments.md) · [Locations and beds](locations-and-beds.md) · [Numbering](numbering-schemes.md) · [Access reviews](access-reviews.md) · [Cover arrangements](cover-arrangements.md) · [Rotas and leave](rotas-and-leave.md) · [Audit integrity](audit-integrity.md) | By hand, per feature · [Patients](patients.md) (Phase 2, HIMS-PAT-001) · [Patients/MPI review](patients-mpi-review.md) (HIMS-DATA-003) · [Doctor schedules](scheduling.md) (HIMS-OPD-001) · [Appointments](scheduling.md#part-2-appointments-hims-opd-002) (HIMS-OPD-002) · [OPD queue](scheduling.md#part-3-the-opd-queue-hims-opd-003) (HIMS-OPD-003) · [Appointment emails](scheduling.md#part-4-appointment-emails-hims-opd-004) (HIMS-OPD-004) · [Outpatient visits](encounters.md) (HIMS-CLIN-001) |
 
 ## Spec 28.1 deliverables
 
@@ -211,6 +216,10 @@ always indexed.
 | OPD reminder job: one facility's booked appointments tomorrow not reminded yet (every 15 minutes from 10:00, HIMS-OPD-004) | `appointment_to_remind_idx` (local date; booked and not reminded only, so it holds about a day's bookings ahead and no other list can read it) |
 | Appointments: the emails about a day's appointments (the Appointments page, the To move list, one appointment; HIMS-OPD-004) | `notification_related_idx` (what the message is about: type and id) |
 | Queued messages still waiting, and failed ones due again (the outbox, HIMS-OPD-004) | `notification_retry_idx` (status, next attempt): the same job now also sends queued messages |
+| Visits: one patient's visits, newest first (the chart's Visits tab, HIMS-CLIN-001) | `encounter_patient_idx` (patient, arrived newest first) |
+| Visits: a page of patients' last visit (the patient list and search results, P0 part 01 §2) | `encounter_patient_idx` (one query per page, the first row per patient) |
+| Visits: one visit by its number (console search) | `encounter_number_unique` (organization, number): the search names the hospital, as the index starts with it |
+| Visits: every visit, newest first (the console list) | `encounter_arrived_idx` (arrived, newest first; added with the table, as appointments needed it) |
 
 Patient search, encounter, medication, lab and claim indexes (spec 28.6) are designed with
 their domains. **Patient search and the patient screens: done and measured at hospital size

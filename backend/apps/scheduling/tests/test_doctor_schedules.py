@@ -590,3 +590,14 @@ def test_console_adds_a_session_and_a_holiday_with_the_same_rules(admin_user, ra
     event = AuditEvent.objects.get(action=AuditAction.SCHEDULE_EXCEPTION_ADDED)
     assert event.metadata["kind"] == "holiday"
     assert AuditEvent.objects.filter(action=AuditAction.DOCTOR_SCHEDULE_ADDED).count() == 1
+
+
+@pytest.mark.django_db
+def test_the_week_says_today_on_the_facilitys_clock(client_for, hod, department_a):
+    """The screen's new sessions and exceptions start on the facility's today, and without a
+    first day the week is this one there: a browser in another time zone (CI runs in UTC) may be
+    a day behind, which made "Add weekly session" start in the past (CI, 25 Dec 22:24 UTC)."""
+    answer = client_for(hod).get(f"{API}/doctor-schedules/week/", {"department": department_a.pk})
+    today = hospital_today(department_a.facility)
+    assert answer.json()["today"] == today.isoformat()
+    assert answer.json()["start"] == (today - timedelta(days=today.weekday())).isoformat()

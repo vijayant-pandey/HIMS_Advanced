@@ -31,6 +31,7 @@ Common to most tables: `id` is a random UUID (never a sequence), business number
 - **Staff and credentials**: [`specialties`](#specialties), [`qualification_types`](#qualification_types), [`designations`](#designations), [`staff_members`](#staff_members), [`staff_department_assignments`](#staff_department_assignments), [`staff_qualifications`](#staff_qualifications), [`staff_credentials`](#staff_credentials), [`staff_documents`](#staff_documents), [`staff_credential_expiry_alerts`](#staff_credential_expiry_alerts), [`clinical_privileges`](#clinical_privileges), [`staff_privileges`](#staff_privileges)
 - **Rotas, on-call and leave**: [`shift_types`](#shift_types), [`shifts`](#shifts), [`leave_requests`](#leave_requests), [`staffing_requirements`](#staffing_requirements), [`staffing_gap_alerts`](#staffing_gap_alerts), [`leave_entitlements`](#leave_entitlements), [`leave_balance_adjustments`](#leave_balance_adjustments)
 - **Doctor OPD schedules and appointments**: [`doctor_schedules`](#doctor_schedules), [`schedule_exceptions`](#schedule_exceptions), [`appointments`](#appointments)
+- **Outpatient visits**: [`encounters`](#encounters)
 - **Audit log and tamper evidence**: [`audit_events`](#audit_events), [`audit_chain_entries`](#audit_chain_entries), [`audit_integrity_checks`](#audit_integrity_checks)
 - **Compliance: requirements, risks, security incidents, retention and legal holds**: [`compliance_requirements`](#compliance_requirements), [`compliance_risks`](#compliance_risks), [`security_incidents`](#security_incidents), [`browser_security_reports`](#browser_security_reports), [`console_access_blocks`](#console_access_blocks), [`security_incident_notifications`](#security_incident_notifications), [`retention_rules`](#retention_rules), [`legal_holds`](#legal_holds), [`retention_purge_runs`](#retention_purge_runs)
 - **Notifications: emails and SMS**: [`notifications`](#notifications), [`message_templates`](#message_templates)
@@ -1599,6 +1600,44 @@ A patient booked into a slot of a doctor's OPD session (HIMS-OPD-002; P0 part 02
 | `called_at` | timestamp with time zone | yes | — | — | System | Clinical: Patient health-related data (which specialty a person sees) | When the patient was called in to the doctor |
 | `seen_at` | timestamp with time zone | yes | — | — | System | Clinical: Patient health-related data (which specialty a person sees) | When the doctor was done |
 | `reminded_at` | timestamp with time zone | yes | — | — | System | Clinical: Patient health-related data (which specialty a person sees) | When the day-before reminder was dealt with (queued, or not sent and why in the message log) |
+
+## Outpatient visits
+
+**Owner (source of truth):** Clinical domain (the front desk opens visits at check-in; doctors start and finish them; medical records correct them; HIMS-CLIN-001). **Design:** [encounters](encounters.md), [02-database-design](../../p0/phase-2-patients/02-database-design.md).
+
+<a id="encounters"></a>
+### `encounters`
+
+- **Model:** `encounters.Encounter`
+- **Lifecycle:** Never deleted; opened at check-in (arrived) with its visit number -> with the doctor -> finished, reopened the same day with a reason; cancelled when the patient left before being seen; entered in error by medical records with a reason (kept, struck through). Kept with the patient's clinical record (retention decision pending, 🔒 LEGAL) (HIMS-CLIN-001).
+- **Rules:** `encounter_number_unique`: Unique: organization, number; `encounter_has_number`: Check: NOT number = ''; `encounter_status_times`: Check: ((finished_at is empty AND started_at is empty AND status = 'arrived') OR (finished_at is empty AND started_at is set AND status = 'in_progress') OR (finished_at is set AND started_at is set AND status = 'finished') OR (cancelled_at is set AND status = 'cancelled' AND NOT cancel_reason = '') OR (error_at is set AND status = 'entered_in_error' AND NOT error_reason = '')); `encounter_times_in_order`: Check: ((started_at is empty OR started_at ≥ arrived_at) AND (finished_at is empty OR started_at is empty OR finished_at ≥ started_at))
+- **Extra indexes:** `encounter_patient_idx`: patient, -arrived_at; `encounter_arrived_idx`: -arrived_at
+
+| Column | Type | Empty allowed | Default | Allowed values | Set by | Sensitivity | Meaning |
+|---|---|---|---|---|---|---|---|
+| `id` **PK** | uuid | no | uuid4() | — | System | Internal: System metadata | Internal identity (random UUID; never shown as a business number) |
+| `created_at` | timestamp with time zone | no | now (on create) | — | System | Internal: System metadata | When the row was created (UTC) |
+| `updated_at` | timestamp with time zone | no | now (on every save) | — | System | Internal: System metadata | When the row last changed (UTC) |
+| `version` | integer | no | `1` | 0 or more | System | Internal: System metadata | Edit counter: a save based on an older version is refused (409) |
+| `organization_id` | uuid → organizations.id | no | — | on delete PROTECT | System | Internal: Reference | The hospital that owns the row (one per deployment) |
+| `patient_id` | uuid → patients.id | no | — | on delete PROTECT | Person | Internal: Reference | Patient |
+| `facility_id` | uuid → facilities.id | no | — | on delete PROTECT | Person | Internal: Reference | Facility |
+| `department_id` | uuid → departments.id | no | — | on delete PROTECT | Person | Internal: Reference | Department |
+| `attending_id` | uuid → staff_members.id | no | — | on delete PROTECT | Person | Internal: Reference | The responsible doctor |
+| `appointment_id` | uuid → appointments.id | yes | — | unique; on delete PROTECT | Person | Internal: Reference | The appointment (booked or walk-in) the patient arrived for |
+| `number` | varchar(40) | no | — | up to 40 characters | Person | Internal: Business data | The visit number, from the hospital's encounter numbering scheme |
+| `kind` | varchar(16) | no | `Encounter.Kind.OUTPATIENT` | `outpatient` (Outpatient) | Person | Internal: Business data | Kind |
+| `status` | varchar(20) | no | `Encounter.Status.ARRIVED` | `arrived` (Arrived, waiting), `in_progress` (With the doctor), `finished` (Finished), `cancelled` (Cancelled), `entered_in_error` (Entered in error) | Person | Internal: Business data | Status |
+| `chief_complaint` | varchar(300) | no | — | up to 300 characters | Person | Internal: Business data | Why the patient came, short. No detailed history. |
+| `arrived_at` | timestamp with time zone | no | — | — | System | Internal: Business data | Arrived at |
+| `started_at` | timestamp with time zone | yes | — | — | System | Internal: Business data | Started at |
+| `finished_at` | timestamp with time zone | yes | — | — | System | Internal: Business data | Finished at |
+| `cancelled_at` | timestamp with time zone | yes | — | — | System | Internal: Business data | Cancelled at |
+| `cancel_reason` | varchar(255) | no | — | up to 255 characters | Person | Internal: Business data | Cancel reason |
+| `error_reason` | text | no | — | — | Person | Internal: Business data | Why it was marked entered in error |
+| `error_at` | timestamp with time zone | yes | — | — | System | Internal: Business data | Error at |
+| `error_by_id` | uuid → users.id | yes | — | on delete PROTECT | System (who did it) | Internal: Person reference (id only) | Error by |
+| `created_by_id` | uuid → users.id | yes | — | on delete PROTECT | System (who did it) | Internal: Person reference (id only) | Created by |
 
 ## Audit log and tamper evidence
 

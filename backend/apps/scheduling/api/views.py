@@ -675,6 +675,9 @@ class AppointmentViewSet(viewsets.GenericViewSet):
         data["can_manage"] = get_permission_scope(request.user, P.APPOINTMENTS_MANAGE).covers(
             **where
         )
+        data["can_run_visits"] = get_permission_scope(request.user, P.ENCOUNTERS_MANAGE).covers(
+            **where
+        )
         return Response(QueueSerializer(data, context=self.get_serializer_context()).data)
 
     @extend_schema(request=QueueStepSerializer, responses=AppointmentSerializer)

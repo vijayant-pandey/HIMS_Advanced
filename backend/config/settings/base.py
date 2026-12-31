@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     "apps.equipment",
     "apps.patients",  # Phase 2: patients and their master record (HIMS-PAT-001)
     "apps.scheduling",  # Phase 2: doctor OPD schedules (HIMS-OPD-001)
+    "apps.encounters",  # Phase 2: outpatient visits with visit numbers (HIMS-CLIN-001)
     "apps.numbering",
     "apps.features",
     "apps.notifications",
@@ -398,6 +399,8 @@ SPECTACULAR_SETTINGS = {
         "AppointmentStatusEnum": "apps.scheduling.models.Appointment.Status",
         "AppointmentCancelReasonEnum": "apps.scheduling.models.Appointment.CancelReason",
         "AppointmentCancelChoiceEnum": "apps.scheduling.booking.CANCEL_REASONS",
+        "EncounterKindEnum": "apps.encounters.models.Encounter.Kind",
+        "EncounterStatusEnum": "apps.encounters.models.Encounter.Status",
     },
 }
 HIMS_ENABLE_API_DOCS = env.bool("HIMS_ENABLE_API_DOCS", default=False)

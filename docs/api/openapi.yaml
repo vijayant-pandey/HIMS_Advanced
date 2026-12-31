@@ -3213,6 +3213,175 @@ paths:
               schema:
                 $ref: '#/components/schemas/DepartmentWeek'
           description: ''
+  /api/v1/encounters/:
+    get:
+      operationId: encounters_list
+      description: One patient's visits, newest first (at most 200), in the departments
+        the grant covers.
+      parameters:
+      - in: query
+        name: patient_id
+        schema:
+          type: string
+        description: The patient
+        required: true
+      tags:
+      - encounters
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Encounter'
+          description: ''
+  /api/v1/encounters/{id}/:
+    get:
+      operationId: encounters_retrieve
+      description: One visit.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this encounter.
+        required: true
+      tags:
+      - encounters
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Encounter'
+          description: ''
+  /api/v1/encounters/{id}/entered-in-error/:
+    post:
+      operationId: encounters_entered_in_error_create
+      description: |-
+        Medical records mark a visit made for the wrong patient, or by mistake, with the reason.
+        It stays on record, struck through.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this encounter.
+        required: true
+      tags:
+      - encounters
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisitReasonRequest'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Encounter'
+          description: ''
+  /api/v1/encounters/{id}/finish/:
+    post:
+      operationId: encounters_finish_create
+      description: The doctor finishes the visit (the OPD queue shows the patient
+        seen).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this encounter.
+        required: true
+      tags:
+      - encounters
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisitStepRequest'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Encounter'
+          description: ''
+  /api/v1/encounters/{id}/reopen/:
+    post:
+      operationId: encounters_reopen_create
+      description: A finished visit opened again, the same day, with a reason.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this encounter.
+        required: true
+      tags:
+      - encounters
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisitReasonRequest'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Encounter'
+          description: ''
+  /api/v1/encounters/{id}/start/:
+    post:
+      operationId: encounters_start_create
+      description: |-
+        The doctor starts a waiting patient's visit (the patient is now with the doctor). One
+        patient at a time: refused while another visit of this doctor is in progress.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this encounter.
+        required: true
+      tags:
+      - encounters
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisitStepRequest'
+        required: true
+      security:
+      - sessionAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Encounter'
+          description: ''
   /api/v1/equipment/:
     get:
       operationId: equipment_list
@@ -8786,6 +8955,13 @@ components:
           items:
             $ref: '#/components/schemas/AppointmentEmail'
           readOnly: true
+        visit:
+          allOf:
+          - $ref: '#/components/schemas/AppointmentVisit'
+          nullable: true
+          readOnly: true
+          description: 'The visit opened at check-in (HIMS-CLIN-001): id, number,
+            status, version'
         version:
           type: integer
           readOnly: true
@@ -8827,6 +9003,7 @@ components:
       - time
       - token_number
       - version
+      - visit
     AppointmentCancelChoiceEnum:
       enum:
       - patient_request
@@ -8919,6 +9096,28 @@ components:
         * `completed` - Completed
         * `cancelled` - Cancelled
         * `no_show` - Did not come
+    AppointmentVisit:
+      type: object
+      description: The appointment's visit, in short (HIMS-CLIN-001).
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        status:
+          type: string
+          description: arrived, in_progress, finished, cancelled, entered_in_error
+        status_label:
+          type: string
+        version:
+          type: integer
+      required:
+      - id
+      - number
+      - status
+      - status_label
+      - version
     ArchiveRequest:
       type: object
       properties:
@@ -10984,6 +11183,10 @@ components:
           items:
             type: string
             format: date
+        today:
+          type: string
+          format: date
+          description: Today on the facility's clock (not the browser's)
         doctors:
           type: array
           items:
@@ -11012,6 +11215,7 @@ components:
       - facility_id
       - facility_name
       - start
+      - today
     Designation:
       type: object
       properties:
@@ -11438,6 +11642,173 @@ components:
         * `on_leave` - On leave
         * `suspended` - Suspended
         * `terminated` - Terminated
+    Encounter:
+      type: object
+      description: |-
+        A visit. A restricted record's name and reason are shown only to people who may open
+        restricted records (HIMS-PAT-006), as on the appointments.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        number:
+          type: string
+          readOnly: true
+          description: The visit number, from the hospital's encounter numbering scheme
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/EncounterKindEnum'
+          readOnly: true
+        kind_label:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/EncounterStatusEnum'
+          readOnly: true
+        status_label:
+          type: string
+          readOnly: true
+        patient_id:
+          type: string
+          format: uuid
+          readOnly: true
+        patient_name:
+          type: string
+          readOnly: true
+        patient_mrn:
+          type: string
+          readOnly: true
+        facility_id:
+          type: string
+          format: uuid
+          readOnly: true
+        facility_name:
+          type: string
+          readOnly: true
+        department_id:
+          type: string
+          format: uuid
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        attending_id:
+          type: string
+          format: uuid
+          readOnly: true
+        attending_name:
+          type: string
+          readOnly: true
+        appointment_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        token_number:
+          type: integer
+          nullable: true
+          readOnly: true
+        chief_complaint:
+          type: string
+          readOnly: true
+          description: Short; no detailed history
+        day:
+          type: string
+          readOnly: true
+          description: The visit's day on the facility's clock
+        time:
+          type: string
+          readOnly: true
+          description: When the patient arrived, e.g. 09:10
+        arrived_at:
+          type: string
+          format: date-time
+          readOnly: true
+        started_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        finished_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        cancel_reason:
+          type: string
+          readOnly: true
+        error_reason:
+          type: string
+          readOnly: true
+          description: Why it was marked entered in error
+        error_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        error_by_name:
+          type: string
+          readOnly: true
+          nullable: true
+        version:
+          type: integer
+          readOnly: true
+      required:
+      - appointment_id
+      - arrived_at
+      - attending_id
+      - attending_name
+      - cancel_reason
+      - cancelled_at
+      - chief_complaint
+      - day
+      - department_id
+      - department_name
+      - error_at
+      - error_by_name
+      - error_reason
+      - facility_id
+      - facility_name
+      - finished_at
+      - id
+      - kind
+      - kind_label
+      - number
+      - patient_id
+      - patient_mrn
+      - patient_name
+      - started_at
+      - status
+      - status_label
+      - time
+      - token_number
+      - version
+    EncounterKindEnum:
+      enum:
+      - outpatient
+      type: string
+      description: '* `outpatient` - Outpatient'
+    EncounterStatusEnum:
+      enum:
+      - arrived
+      - in_progress
+      - finished
+      - cancelled
+      - entered_in_error
+      type: string
+      description: |-
+        * `arrived` - Arrived, waiting
+        * `in_progress` - With the doctor
+        * `finished` - Finished
+        * `cancelled` - Cancelled
+        * `entered_in_error` - Entered in error
     EncryptedField:
       type: object
       properties:
@@ -15999,10 +16370,22 @@ components:
         * `driving_licence` - Driving licence
         * `ssn` - Social Security number
         * `previous_mrn` - Previous hospital's MRN
+    PatientLastVisit:
+      type: object
+      properties:
+        day:
+          type: string
+          format: date
+        department_name:
+          type: string
+      required:
+      - day
+      - department_name
     PatientList:
       type: object
-      description: 'The short list (P0 part 01 §2, minimum necessary): no address,
-        ID numbers or full phone.'
+      description: |-
+        The short list (P0 part 01 §2, minimum necessary): no address, ID numbers or full phone;
+        the last visit's day and department (HIMS-CLIN-001).
       properties:
         id:
           type: string
@@ -16066,6 +16449,13 @@ components:
           readOnly: true
           description: 'In a search: what found the patient (mrn, phone, id_number
             or name)'
+        last_visit:
+          allOf:
+          - $ref: '#/components/schemas/PatientLastVisit'
+          nullable: true
+          readOnly: true
+          description: 'The last outpatient visit: its day and department (none yet:
+            null)'
       required:
       - age
       - birth_date_estimated
@@ -16074,6 +16464,7 @@ components:
       - id
       - is_restricted
       - is_unknown
+      - last_visit
       - matched_on
       - mrn
       - name
@@ -16568,6 +16959,8 @@ components:
       - compliance.view
       - departments.manage
       - departments.view
+      - encounters.manage
+      - encounters.view
       - equipment.manage
       - equipment.view
       - facilities.manage
@@ -16626,6 +17019,8 @@ components:
         * `compliance.view` - compliance.view
         * `departments.manage` - departments.manage
         * `departments.view` - departments.view
+        * `encounters.manage` - encounters.manage
+        * `encounters.view` - encounters.view
         * `equipment.manage` - equipment.manage
         * `equipment.view` - equipment.view
         * `facilities.manage` - facilities.manage
@@ -16872,9 +17267,13 @@ components:
         can_manage:
           type: boolean
           description: May check in, walk in and move the queue
+        can_run_visits:
+          type: boolean
+          description: May start and finish visits here, as the doctor (HIMS-CLIN-001)
       required:
       - appointments
       - can_manage
+      - can_run_visits
       - day
       - department_id
       - department_name
@@ -20475,6 +20874,26 @@ components:
         * `unverified` - Unverified
         * `verified` - Verified
         * `rejected` - Rejected
+    VisitReasonRequest:
+      type: object
+      properties:
+        version:
+          type: integer
+        reason:
+          type: string
+          minLength: 1
+          description: Why (kept in the audit log)
+          maxLength: 255
+      required:
+      - reason
+      - version
+    VisitStepRequest:
+      type: object
+      properties:
+        version:
+          type: integer
+      required:
+      - version
     WalkInRequest:
       type: object
       properties:

@@ -48,9 +48,12 @@ VIEW_REQUIREMENTS: dict[str, tuple[str, ...]] = {
         "HIMS-OPD-002",
         "HIMS-OPD-003",
         "HIMS-OPD-004",
+        "HIMS-CLIN-001",
     ),
     "apps.scheduling.api.views.DoctorAvailabilityView": ("HIMS-OPD-001",),
     "apps.scheduling.api.views.MyOpdSessionsView": ("HIMS-OPD-001",),
+    # Visits and clinical recording (Phase 2, slice 2C)
+    "apps.encounters.api.views.EncounterViewSet": ("HIMS-CLIN-001",),
     # Numbering and features
     "apps.numbering.api.views.NumberingSchemeViewSet": ("HIMS-ORG-003",),
     "apps.numbering.api.views.IssuedNumberViewSet": ("HIMS-ORG-003",),

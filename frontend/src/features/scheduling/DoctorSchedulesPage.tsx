@@ -30,10 +30,9 @@ import type {
   ScheduleExceptionKind,
   WeekDoctor,
 } from "../../api/types";
-import { localDate } from "../../components/dates";
 import { ErrorAlert } from "../../components/ErrorAlert";
 import { FormDialog } from "../../components/FormDialog";
-import { WEEKDAYS, addDays, formatDay, mondayOf } from "../rosters/labels";
+import { WEEKDAYS, addDays, formatDay } from "../rosters/labels";
 import { useAllDepartments } from "../staff/api";
 import {
   useAddException,
@@ -57,8 +56,10 @@ export function DoctorSchedulesPage() {
   const active = (departments.data?.results ?? []).filter((d) => d.status === "active");
   const [chosen, setChosen] = useState("");
   const department = chosen || active[0]?.id || "";
-  const [start, setStart] = useState(() => mondayOf(localDate()));
+  // "" = this week on the facility's clock, worked out by the server (the browser may be a day behind).
+  const [start, setStart] = useState("");
   const week = useDepartmentWeek(department, start);
+  const shown = week.data?.start ?? start;
   const [adding, setAdding] = useState(false);
   const [recording, setRecording] = useState<ScheduleExceptionKind | null>(null);
   const [slots, setSlots] = useState<{ doctor: WeekDoctor; session: OpdSession } | null>(null);
@@ -90,9 +91,13 @@ export function DoctorSchedulesPage() {
             </MenuItem>
           ))}
         </TextField>
-        <Button onClick={() => setStart(addDays(start, -7))}>Previous week</Button>
-        <Button onClick={() => setStart(mondayOf(localDate()))}>This week</Button>
-        <Button onClick={() => setStart(addDays(start, 7))}>Next week</Button>
+        <Button disabled={!shown} onClick={() => setStart(addDays(shown, -7))}>
+          Previous week
+        </Button>
+        <Button onClick={() => setStart("")}>This week</Button>
+        <Button disabled={!shown} onClick={() => setStart(addDays(shown, 7))}>
+          Next week
+        </Button>
         <Box sx={{ flexGrow: 1 }} />
         {data?.can_manage && (
           <>
@@ -129,7 +134,7 @@ function sessionLabel(session: OpdSession): string {
 }
 
 function WeekGrid({ week, onSlots }: { week: DepartmentWeek; onSlots: (d: WeekDoctor, s: OpdSession) => void }) {
-  const today = localDate();
+  const today = week.today;
   return (
     <TableContainer component={Paper}>
       <Table size="small" aria-label={`Doctor schedules for ${week.department_name}`}>
@@ -254,14 +259,14 @@ function WeeklySessions({ week }: { week: DepartmentWeek }) {
         </Table>
       </TableContainer>
       {changing && <ChangeSessionDialog schedule={changing} onClose={() => setChanging(null)} />}
-      {ending && <EndSessionDialog schedule={ending} onClose={() => setEnding(null)} />}
+      {ending && <EndSessionDialog schedule={ending} today={week.today} onClose={() => setEnding(null)} />}
     </>
   );
 }
 
 function Exceptions({ week }: { week: DepartmentWeek }) {
   const [cancelling, setCancelling] = useState<ScheduleException | null>(null);
-  const today = localDate();
+  const today = week.today;
   return (
     <>
       <Typography variant="h6" component="h2">
@@ -371,7 +376,8 @@ function AddSessionsDialog({ week, onClose }: { week: DepartmentWeek; onClose: (
     end_time: "13:00",
     slot_minutes: "10",
     extra_bookings_allowed: "0",
-    valid_from: localDate() > week.start ? localDate() : week.start,
+    // The facility's today, not the browser's (a day behind in another time zone, as in CI).
+    valid_from: week.today > week.start ? week.today : week.start,
     valid_until: "",
     note: "",
   });
@@ -471,7 +477,7 @@ function AddSessionsDialog({ week, onClose }: { week: DepartmentWeek; onClose: (
           required
           value={values.valid_from}
           onChange={(e) => set("valid_from", e.target.value)}
-          slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: localDate() } }}
+          slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: week.today } }}
           fullWidth
         />
         <TextField
@@ -527,9 +533,17 @@ function ChangeSessionDialog({ schedule, onClose }: { schedule: DoctorSchedule; 
   );
 }
 
-function EndSessionDialog({ schedule, onClose }: { schedule: DoctorSchedule; onClose: () => void }) {
+function EndSessionDialog({
+  schedule,
+  today,
+  onClose,
+}: {
+  schedule: DoctorSchedule;
+  today: string;
+  onClose: () => void;
+}) {
   const end = useEndSession(schedule.id);
-  const [lastDay, setLastDay] = useState(localDate());
+  const [lastDay, setLastDay] = useState(today);
   const [reason, setReason] = useState("");
   return (
     <FormDialog
@@ -604,7 +618,7 @@ function ExceptionDialog({
 }) {
   const add = useAddException(useState(() => crypto.randomUUID())[0]);
   const meta = EXCEPTION_KINDS.find((k) => k.value === kind)!;
-  const first = localDate() > week.start ? localDate() : week.start;
+  const first = week.today > week.start ? week.today : week.start;
   const [values, setValues] = useState({
     staff: kind === "holiday" ? "" : (week.doctors[0]?.staff_id ?? ""),
     start_date: first,
@@ -671,7 +685,7 @@ function ExceptionDialog({
           required
           value={values.start_date}
           onChange={(e) => set("start_date", e.target.value)}
-          slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: localDate() } }}
+          slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: week.today } }}
           fullWidth
         />
         {kind !== "extra_session" && (

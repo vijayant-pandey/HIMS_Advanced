@@ -24,6 +24,7 @@ import { ErrorAlert } from "../../components/ErrorAlert";
 import { useCurrentUser } from "../auth/api";
 import { hasPermission } from "../auth/grants";
 import { useFacilities } from "../facilities/api";
+import { formatDay } from "../rosters/labels";
 import { PAGE_SIZE, usePatients } from "./api";
 import { MATCHED_ON, SEX, SEX_SHORT, dayTime } from "./labels";
 
@@ -169,6 +170,7 @@ export function PatientsPage() {
               <TableCell>Age / sex</TableCell>
               <TableCell>Phone</TableCell>
               <TableCell>Registered at</TableCell>
+              <TableCell>Last visit</TableCell>
               {searching ? <TableCell>Found by</TableCell> : <TableCell>Registered</TableCell>}
             </TableRow>
           </TableHead>
@@ -212,6 +214,11 @@ export function PatientsPage() {
                 </TableCell>
                 <TableCell>{patient.phone_last4 || "—"}</TableCell>
                 <TableCell>{patient.registered_facility_name}</TableCell>
+                <TableCell>
+                  {patient.last_visit
+                    ? `${formatDay(patient.last_visit.day)} · ${patient.last_visit.department_name}`
+                    : "—"}
+                </TableCell>
                 {searching ? (
                   <TableCell>{MATCHED_ON[patient.matched_on ?? ""] ?? "—"}</TableCell>
                 ) : (
@@ -221,7 +228,7 @@ export function PatientsPage() {
             ))}
             {data?.results.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6}>
+                <TableCell colSpan={7}>
                   {searching ? (
                     <>
                       No patient found. Check the spelling, or search by MRN, phone or ID number.
